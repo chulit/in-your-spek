@@ -135,7 +135,12 @@ fun DevSpecNavHost(
             composable(DevSpecRoute.DASHBOARD.route) { DashboardScreen(viewModel) }
             composable(DevSpecRoute.HARDWARE.route) { HardwareScreen(viewModel) }
             composable(DevSpecRoute.SYSTEM.route) { SystemScreen(viewModel) }
-            composable(DevSpecRoute.BATTERY.route) { BatteryScreen(viewModel) }
+            composable(DevSpecRoute.BATTERY.route) {
+                BatteryScreen(
+                    viewModel = viewModel,
+                    onOpenMonitor = { navController.navigate(DevSpecRoute.TOOLS.route) }
+                )
+            }
             composable(DevSpecRoute.MORE.route) {
                 MoreMenuScreen(
                     themePreferences = themePreferences,
