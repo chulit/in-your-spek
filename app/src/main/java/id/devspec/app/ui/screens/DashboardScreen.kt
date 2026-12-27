@@ -7,6 +7,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -123,8 +124,8 @@ fun DashboardScreen(viewModel: DeviceViewModel) {
     )
 
     val isHot = data.batteryTempC >= 40f
-    val isCharging = data.batteryStatus.contains("Charging", ignoreCase = true) ||
-        data.batteryStatus.contains("Full", ignoreCase = true)
+    val isCharging = data.batteryStatus.equals("Charging", ignoreCase = true) ||
+        data.batteryStatus.equals("Full", ignoreCase = true)
     val batteryAccent = when {
         isHot -> MaterialTheme.colorScheme.error
         isCharging -> MaterialTheme.colorScheme.tertiary
@@ -181,6 +182,11 @@ fun DashboardScreen(viewModel: DeviceViewModel) {
                                 .height(48.dp)
                                 .clip(RoundedCornerShape(12.dp))
                                 .background(Color(brandStyle.badgeBgColor))
+                                .border(
+                                    width = 0.75.dp,
+                                    color = MaterialTheme.colorScheme.outlineVariant,
+                                    shape = RoundedCornerShape(12.dp)
+                                )
                                 .padding(horizontal = 12.dp),
                             contentAlignment = Alignment.Center
                         ) {
@@ -234,7 +240,7 @@ fun DashboardScreen(viewModel: DeviceViewModel) {
                             )
                             Spacer(modifier = Modifier.height(2.dp))
                             Text(
-                                text = DeviceFormatters.formatDurationWithSeconds(data.uptimeMs),
+                                text = DeviceFormatters.formatDurationWithSeconds(data.uptimeMs + data.deepSleepMs),
                                 style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"),
                                 fontWeight = FontWeight.SemiBold,
                                 color = MaterialTheme.colorScheme.onSurface
@@ -263,7 +269,7 @@ fun DashboardScreen(viewModel: DeviceViewModel) {
 
         // 2. Live 3x2 Summary Grid (Battery, Network, Apps, Display, RAM, Storage)
         item {
-            val isCharging = data.batteryStatus.contains("Charging", ignoreCase = true)
+            val isCharging = data.batteryStatus.equals("Charging", ignoreCase = true)
             val estMinutes = remember(bat, data.batteryStatus) {
                 val b = bat ?: return@remember null
                 val cur = kotlin.math.abs(b.currentMa ?: return@remember null)
@@ -985,7 +991,7 @@ private fun DashAppsTile(
                             fontSize = 32.sp,
                             fontFeatureSettings = "tnum"
                         ),
-                        fontWeight = FontWeight.Light,
+                        fontWeight = FontWeight.SemiBold,
                         color = accent,
                         maxLines = 1
                     )

@@ -200,7 +200,7 @@ fun SystemScreen(viewModel: DeviceViewModel) {
                 DataRow("Emulator", if (sys.isEmulator) "Yes" else "No")
                 DataRow("Locale", sys.locale)
                 DataRow("Time zone", sys.timeZone)
-                DataRow("Uptime", DeviceFormatters.formatDuration(sys.uptimeMs))
+                DataRow("Uptime", DeviceFormatters.formatDuration(sys.uptimeMs + sys.deepSleepMs))
                 DataRow("Deep sleep", DeviceFormatters.formatDuration(sys.deepSleepMs), showDivider = false)
             }
         }

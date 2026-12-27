@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Dark Mode widget palette (matches Theme.kt DarkColors) -->
+    <color name="widget_bg">#F0171A1F</color>
+    <color name="widget_stroke">#303842</color>
+    <color name="widget_tile_bg">#22272E</color>
+    <color name="widget_badge_bg">#172D4A</color>
+    <color name="widget_badge_text">#DCEBFF</color>
+    <color name="widget_accent">#93C5FD</color>
+    <color name="widget_good">#6EE7B7</color>
+    <color name="widget_track">#262C34</color>
+    <color name="widget_ink">#E6E9EE</color>
+    <color name="widget_ink_muted">#9AA4B2</color>
+</resources>

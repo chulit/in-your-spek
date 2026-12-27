@@ -43,6 +43,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.BatteryChargingFull
 import androidx.compose.material.icons.rounded.Brightness6
 import androidx.compose.material.icons.rounded.Fingerprint
@@ -52,7 +53,6 @@ import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.Monitor
 import androidx.compose.material.icons.rounded.TouchApp
 import androidx.compose.material.icons.rounded.Vibration
-import androidx.compose.material.icons.rounded.VolumeUp
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
@@ -336,7 +336,7 @@ fun TestsScreen(viewModel: DeviceViewModel? = null) {
 
         if (category == TestCategory.ALL || category == TestCategory.AUDIO) {
             item {
-                TestCard(icon = Icons.Rounded.VolumeUp, title = "Speakers, earpiece & headset") {
+                TestCard(icon = Icons.AutoMirrored.Rounded.VolumeUp, title = "Speakers, earpiece & headset") {
                     val headsetConnected = remember { isHeadsetConnected(context) }
                     SpecRow(
                         "Headset detected",

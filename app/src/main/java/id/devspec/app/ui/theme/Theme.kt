@@ -28,6 +28,7 @@ private val DarkColors = darkColorScheme(
     onSurfaceVariant = Color(0xFF9AA4B2),
     outline = Color(0xFF343B45),
     outlineVariant = Color(0xFF262C34),
+    surfaceTint = Color.Transparent,
     error = StateBadDark,
     onError = Color(0xFF3B0A0A)
 )
@@ -42,14 +43,15 @@ private val LightColors = lightColorScheme(
     secondaryContainer = Color(0xFFE8EDF3),
     onSecondaryContainer = Color(0xFF1F2937),
     tertiary = StateGoodLight,
-    background = Color(0xFFF6F7F9),
+    background = Color(0xFFEEF1F5),
     onBackground = Color(0xFF14171A),
     surface = Color(0xFFFFFFFF),
     onSurface = Color(0xFF14171A),
-    surfaceVariant = Color(0xFFEBEEF2),
+    surfaceVariant = Color(0xFFE7EBF0),
     onSurfaceVariant = Color(0xFF55606E),
-    outline = Color(0xFFC8CFD8),
-    outlineVariant = Color(0xFFE1E5EB),
+    outline = Color(0xFFC2C9D2),
+    outlineVariant = Color(0xFFDCE1E8),
+    surfaceTint = Color.Transparent,
     error = StateBadLight,
     onError = Color.White
 )

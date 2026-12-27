@@ -20,7 +20,7 @@
             android:layout_height="wrap_content"
             android:fontFamily="sans-serif-medium"
             android:text="DevSpec"
-            android:textColor="#93C5FD"
+            android:textColor="@color/widget_accent"
             android:textSize="12sp"
             android:textStyle="bold" />
 
@@ -35,7 +35,7 @@
             android:fontFeatureSettings="tnum"
             android:maxLines="1"
             android:text="--% · --.-°C"
-            android:textColor="#E6E9EE"
+            android:textColor="@color/widget_ink"
             android:textSize="13sp"
             android:textStyle="bold" />
 
@@ -48,7 +48,7 @@
             android:paddingHorizontal="8dp"
             android:paddingVertical="3dp"
             android:text="↻"
-            android:textColor="#DCEBFF"
+            android:textColor="@color/widget_badge_text"
             android:textSize="11sp"
             android:textStyle="bold" />
     </LinearLayout>
@@ -83,7 +83,7 @@
                 android:fontFamily="sans-serif-medium"
                 android:fontFeatureSettings="tnum"
                 android:text="RAM --%"
-                android:textColor="#9AA4B2"
+                android:textColor="@color/widget_ink_muted"
                 android:textSize="10sp" />
         </LinearLayout>
 
@@ -111,7 +111,7 @@
                 android:fontFamily="sans-serif-medium"
                 android:fontFeatureSettings="tnum"
                 android:text="Storage --%"
-                android:textColor="#9AA4B2"
+                android:textColor="@color/widget_ink_muted"
                 android:textSize="10sp" />
         </LinearLayout>
     </LinearLayout>
