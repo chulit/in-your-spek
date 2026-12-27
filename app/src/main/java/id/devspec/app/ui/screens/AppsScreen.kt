@@ -1,5 +1,6 @@
 package id.devspec.app.ui.screens
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -12,6 +13,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -35,6 +38,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -55,6 +60,9 @@ fun AppsScreen(viewModel: DeviceViewModel) {
         viewModel.loadAppsIfNeeded()
     }
 
+    val userCount = remember(apps) { apps.count { !it.isSystemApp } }
+    val systemCount = remember(apps, userCount) { (apps.size - userCount).coerceAtLeast(0) }
+
     val filtered = remember(apps, query, showSystem) {
         apps.filter { app ->
             (showSystem || !app.isSystemApp) &&
@@ -69,6 +77,19 @@ fun AppsScreen(viewModel: DeviceViewModel) {
             .fillMaxSize()
             .padding(horizontal = 16.dp)
     ) {
+        // Compact 3-up overview strip
+        if (apps.isNotEmpty()) {
+            Spacer(modifier = Modifier.height(10.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                AppStatPill(label = "User", count = userCount, modifier = Modifier.weight(1f))
+                AppStatPill(label = "System", count = systemCount, modifier = Modifier.weight(1f))
+                AppStatPill(label = "Total", count = apps.size, modifier = Modifier.weight(1f))
+            }
+        }
+
         OutlinedTextField(
             value = query,
             onValueChange = { query = it },
@@ -78,14 +99,14 @@ fun AppsScreen(viewModel: DeviceViewModel) {
             singleLine = true,
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(top = 8.dp)
+                .padding(top = 10.dp)
         )
         Spacer(modifier = Modifier.height(8.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             FilterChip(
                 selected = !showSystem,
                 onClick = { showSystem = false },
-                label = { Text("User (${apps.count { !it.isSystemApp }})") }
+                label = { Text("User ($userCount)") }
             )
             FilterChip(
                 selected = showSystem,
@@ -127,23 +148,39 @@ fun AppsScreen(viewModel: DeviceViewModel) {
                 item {
                     Surface(
                         modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(16.dp),
+                        shape = RoundedCornerShape(20.dp),
                         color = MaterialTheme.colorScheme.surface,
                         tonalElevation = 1.dp
                     ) {
                         Column {
                             filtered.forEachIndexed { idx, app ->
+                                val initial = app.label.trim().firstOrNull()?.uppercaseChar()?.toString() ?: "?"
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .heightIn(min = 56.dp)
+                                        .heightIn(min = 60.dp)
                                         .clickable(
-                                            role = androidx.compose.ui.semantics.Role.Button,
+                                            role = Role.Button,
                                             onClick = { selectedApp = app }
                                         )
                                         .padding(horizontal = 16.dp, vertical = 12.dp),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(38.dp)
+                                            .clip(RoundedCornerShape(10.dp))
+                                            .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(
+                                            text = initial,
+                                            style = MaterialTheme.typography.titleSmall,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = MaterialTheme.colorScheme.onPrimaryContainer
+                                        )
+                                    }
+                                    Spacer(modifier = Modifier.width(12.dp))
                                     Column(modifier = Modifier.weight(1f)) {
                                         Text(
                                             text = app.label,
@@ -160,16 +197,19 @@ fun AppsScreen(viewModel: DeviceViewModel) {
                                             overflow = TextOverflow.Ellipsis
                                         )
                                     }
+                                    Spacer(modifier = Modifier.width(8.dp))
                                     Column(horizontalAlignment = Alignment.End) {
                                         Text(
                                             text = "v${app.versionName}",
                                             style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1
                                         )
                                         Text(
                                             text = "${app.requestedPermissions.size} perms",
                                             style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
-                                            color = MaterialTheme.colorScheme.primary
+                                            color = MaterialTheme.colorScheme.primary,
+                                            maxLines = 1
                                         )
                                     }
                                 }
@@ -229,5 +269,36 @@ fun AppsScreen(viewModel: DeviceViewModel) {
                 }
             }
         )
+    }
+}
+
+@Composable
+private fun AppStatPill(
+    label: String,
+    count: Int,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        modifier = modifier,
+        shape = RoundedCornerShape(14.dp),
+        color = MaterialTheme.colorScheme.surface,
+        tonalElevation = 1.dp
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Text(
+                text = count.toString(),
+                style = MaterialTheme.typography.titleLarge.copy(fontFeatureSettings = "tnum"),
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.primary
+            )
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
     }
 }

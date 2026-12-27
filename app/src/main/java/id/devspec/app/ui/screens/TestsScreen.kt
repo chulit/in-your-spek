@@ -26,6 +26,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -36,14 +37,37 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.BatteryChargingFull
+import androidx.compose.material.icons.rounded.Brightness6
+import androidx.compose.material.icons.rounded.Fingerprint
+import androidx.compose.material.icons.rounded.FlashlightOn
+import androidx.compose.material.icons.rounded.Keyboard
+import androidx.compose.material.icons.rounded.Mic
+import androidx.compose.material.icons.rounded.Monitor
+import androidx.compose.material.icons.rounded.TouchApp
+import androidx.compose.material.icons.rounded.Vibration
+import androidx.compose.material.icons.rounded.VolumeUp
 import androidx.compose.material3.Button
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Slider
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -142,6 +166,8 @@ fun TestsScreen(viewModel: DeviceViewModel? = null) {
         }
     }
 
+    var category by remember { mutableStateOf(TestCategory.ALL) }
+
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
@@ -150,192 +176,256 @@ fun TestsScreen(viewModel: DeviceViewModel? = null) {
                 lastKeyEvent = "KeyCode ${event.nativeKeyEvent.keyCode} (action ${event.nativeKeyEvent.action})"
                 false
             },
-        contentPadding = PaddingValues(16.dp),
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         item {
-            SectionCard(title = "Flashlight") {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                TestCategory.entries.forEach { cat ->
+                    FilterChip(
+                        selected = category == cat,
+                        onClick = { category = cat },
+                        label = { Text(cat.label) }
+                    )
+                }
+            }
+        }
+
+        if (category == TestCategory.ALL || category == TestCategory.POWER) {
+            item {
+                TestCard(icon = Icons.Rounded.FlashlightOn, title = "Flashlight") {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = if (torchOn) "Torch is ON" else "Torch is OFF",
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.Medium
+                        )
+                        Switch(
+                            checked = torchOn,
+                            onCheckedChange = { enable ->
+                                val ok = setTorch(context, enable)
+                                if (ok) {
+                                    torchOn = enable
+                                    torchError = null
+                                } else {
+                                    torchError = "Flash unavailable on this device"
+                                }
+                            }
+                        )
+                    }
+                    torchError?.let {
+                        Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+            }
+
+            item {
+                TestCard(icon = Icons.Rounded.Vibration, title = "Vibrator") {
+                    FilledTonalButton(
+                        onClick = { vibrateOnce(context) },
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier.fillMaxWidth().height(48.dp)
+                    ) {
+                        Text("Pulse vibration (300 ms)")
+                    }
+                }
+            }
+
+            item {
+                TestCard(icon = Icons.Rounded.BatteryChargingFull, title = "Charging readout") {
+                    SpecRow("Status", batteryState?.status ?: "N/A")
+                    SpecRow("Source", batteryState?.plugged ?: "N/A")
+                    SpecRow(
+                        "Current",
+                        batteryState?.currentMa?.let { String.format(Locale.US, "%.0f mA", it) } ?: "N/A"
+                    )
+                    SpecRow(
+                        "Power",
+                        batteryState?.powerWatts?.let { String.format(Locale.US, "%.2f W", it) } ?: "N/A",
+                        showDivider = false
+                    )
+                }
+            }
+        }
+
+        if (category == TestCategory.ALL || category == TestCategory.DISPLAY) {
+            item {
+                TestCard(icon = Icons.Rounded.Monitor, title = "Display dead-pixel test") {
+                    FilledTonalButton(
+                        onClick = { displayTestOpen = true },
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier.fillMaxWidth().height(48.dp)
+                    ) {
+                        Text("Start fullscreen color test")
+                    }
+                }
+            }
+
+            item {
+                TestCard(
+                    icon = Icons.Rounded.Brightness6,
+                    title = "Backlight slider",
+                    trailing = "${(brightness * 100).toInt()}%"
                 ) {
-                    Text(if (torchOn) "Torch is ON" else "Torch is OFF")
-                    Switch(
-                        checked = torchOn,
-                        onCheckedChange = { enable ->
-                            val ok = setTorch(context, enable)
-                            if (ok) {
-                                torchOn = enable
-                                torchError = null
-                            } else {
-                                torchError = "Flash unavailable on this device"
+                    Slider(
+                        value = brightness,
+                        onValueChange = { value ->
+                            brightness = value
+                            activity?.window?.attributes = activity?.window?.attributes?.apply {
+                                screenBrightness = value.coerceIn(0.05f, 1f)
                             }
                         }
                     )
                 }
-                torchError?.let {
-                    Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+            }
+        }
+
+        if (category == TestCategory.ALL || category == TestCategory.INPUT) {
+            item {
+                TestCard(icon = Icons.Rounded.TouchApp, title = "Multitouch test") {
+                    FilledTonalButton(
+                        onClick = { multitouchOpen = true },
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier.fillMaxWidth().height(48.dp)
+                    ) {
+                        Text("Open touch canvas")
+                    }
+                }
+            }
+
+            item {
+                TestCard(icon = Icons.Rounded.Keyboard, title = "Hardware buttons") {
+                    Text(
+                        text = lastKeyEvent,
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontFamily = FontFamily.Monospace,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+
+            item {
+                TestCard(icon = Icons.Rounded.Fingerprint, title = "Biometric verification") {
+                    Text(
+                        text = biometricStatus,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Spacer(modifier = Modifier.height(10.dp))
+                    FilledTonalButton(
+                        onClick = {
+                            triggerBiometricTest(context) { status -> biometricStatus = status }
+                        },
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier.fillMaxWidth().height(48.dp)
+                    ) {
+                        Text("Test biometrics")
+                    }
                 }
             }
         }
 
-        item {
-            SectionCard(title = "Vibrator") {
-                Button(onClick = { vibrateOnce(context) }, modifier = Modifier.fillMaxWidth()) {
-                    Text("Pulse Vibration (300 ms)")
-                }
-            }
-        }
-
-        item {
-            SectionCard(title = "Display dead-pixel test") {
-                Button(onClick = { displayTestOpen = true }, modifier = Modifier.fillMaxWidth()) {
-                    Text("Start Fullscreen Color Test")
-                }
-            }
-        }
-
-        item {
-            SectionCard(title = "Multitouch test") {
-                Button(onClick = { multitouchOpen = true }, modifier = Modifier.fillMaxWidth()) {
-                    Text("Open Touch Canvas")
-                }
-            }
-        }
-
-        item {
-            SectionCard(title = "Hardware buttons") {
-                Text(
-                    text = lastKeyEvent,
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontFamily = FontFamily.Monospace,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-        }
-
-        item {
-            SectionCard(title = "Backlight slider", trailing = "${(brightness * 100).toInt()}%") {
-                Slider(
-                    value = brightness,
-                    onValueChange = { value ->
-                        brightness = value
-                        activity?.window?.attributes = activity?.window?.attributes?.apply {
-                            screenBrightness = value.coerceIn(0.05f, 1f)
+        if (category == TestCategory.ALL || category == TestCategory.AUDIO) {
+            item {
+                TestCard(icon = Icons.Rounded.VolumeUp, title = "Speakers, earpiece & headset") {
+                    val headsetConnected = remember { isHeadsetConnected(context) }
+                    SpecRow(
+                        "Headset detected",
+                        if (headsetConnected) "Connected" else "None",
+                        valueColor = if (headsetConnected) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurfaceVariant,
+                        showDivider = false
+                    )
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Button(
+                            onClick = {
+                                audioStatus = "Playing 880 Hz on speaker…"
+                                scope.launch(Dispatchers.IO) {
+                                    playTone(context, earpiece = false)
+                                    audioStatus = "Speaker test done"
+                                }
+                            },
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier.weight(1f).height(48.dp)
+                        ) {
+                            Text("Speaker")
+                        }
+                        OutlinedButton(
+                            onClick = {
+                                audioStatus = "Playing tone on earpiece…"
+                                scope.launch(Dispatchers.IO) {
+                                    playTone(context, earpiece = true)
+                                    audioStatus = "Earpiece test done"
+                                }
+                            },
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier.weight(1f).height(48.dp)
+                        ) {
+                            Text("Earpiece")
                         }
                     }
-                )
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text(
+                        text = audioStatus,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
             }
-        }
 
-        item {
-            SectionCard(title = "Charging readout") {
-                SpecRow("Status", batteryState?.status ?: "N/A")
-                SpecRow("Source", batteryState?.plugged ?: "N/A")
-                SpecRow(
-                    "Current",
-                    batteryState?.currentMa?.let { String.format(Locale.US, "%.0f mA", it) } ?: "N/A"
-                )
-                SpecRow(
-                    "Power",
-                    batteryState?.powerWatts?.let { String.format(Locale.US, "%.2f W", it) } ?: "N/A",
-                    showDivider = false
-                )
-            }
-        }
-
-        item {
-            SectionCard(title = "Speakers, earpiece & headset") {
-                val headsetConnected = remember { isHeadsetConnected(context) }
-                SpecRow(
-                    "Headset Detected",
-                    if (headsetConnected) "Connected" else "None",
-                    valueColor = if (headsetConnected) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Spacer(modifier = Modifier.height(8.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            item {
+                TestCard(
+                    icon = Icons.Rounded.Mic,
+                    title = "Microphone test",
+                    trailing = if (micTesting) "LIVE" else "IDLE"
+                ) {
+                    Text(
+                        text = micStatus,
+                        style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                    LinearProgressIndicator(
+                        progress = { micLevel.coerceIn(0f, 1f) },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(8.dp)
+                            .clip(RoundedCornerShape(4.dp)),
+                        color = MaterialTheme.colorScheme.primary,
+                        trackColor = MaterialTheme.colorScheme.surfaceVariant,
+                        strokeCap = StrokeCap.Round
+                    )
+                    Spacer(modifier = Modifier.height(12.dp))
                     Button(
                         onClick = {
-                            audioStatus = "Playing 880 Hz on speaker..."
-                            scope.launch(Dispatchers.IO) {
-                                playTone(context, earpiece = false)
-                                audioStatus = "Speaker test done"
+                            if (micTesting) {
+                                micTesting = false
+                                micLevel = 0f
+                                micStatus = "Stopped"
+                            } else if (ContextCompat.checkSelfPermission(
+                                    context,
+                                    Manifest.permission.RECORD_AUDIO
+                                ) == PackageManager.PERMISSION_GRANTED
+                            ) {
+                                micTesting = true
+                            } else {
+                                micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
                             }
                         },
-                        modifier = Modifier.weight(1f)
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier.fillMaxWidth().height(48.dp)
                     ) {
-                        Text("Speaker")
+                        Text(if (micTesting) "Stop mic test" else "Start mic test")
                     }
-                    OutlinedButton(
-                        onClick = {
-                            audioStatus = "Playing tone on earpiece..."
-                            scope.launch(Dispatchers.IO) {
-                                playTone(context, earpiece = true)
-                                audioStatus = "Earpiece test done"
-                            }
-                        },
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Text("Earpiece")
-                    }
-                }
-                Spacer(modifier = Modifier.height(6.dp))
-                Text(
-                    text = audioStatus,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-        }
-
-        item {
-            SectionCard(title = "Microphone test") {
-                MetricBar(
-                    label = micStatus,
-                    valueText = if (micTesting) "LIVE" else "IDLE",
-                    progress = micLevel,
-                    color = MaterialTheme.colorScheme.tertiary
-                )
-                Spacer(modifier = Modifier.height(8.dp))
-                Button(
-                    onClick = {
-                        if (micTesting) {
-                            micTesting = false
-                            micLevel = 0f
-                            micStatus = "Stopped"
-                        } else if (ContextCompat.checkSelfPermission(
-                                context,
-                                Manifest.permission.RECORD_AUDIO
-                            ) == PackageManager.PERMISSION_GRANTED
-                        ) {
-                            micTesting = true
-                        } else {
-                            micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
-                        }
-                    },
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Text(if (micTesting) "Stop Mic Test" else "Start Mic Test")
-                }
-            }
-        }
-
-        item {
-            SectionCard(title = "Biometric verification") {
-                Text(
-                    text = biometricStatus,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Spacer(modifier = Modifier.height(8.dp))
-                Button(
-                    onClick = {
-                        triggerBiometricTest(context) { status -> biometricStatus = status }
-                    },
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Text("Test Biometrics")
                 }
             }
         }
@@ -615,4 +705,68 @@ private fun triggerBiometricTest(context: Context, onResult: (String) -> Unit) {
             }
         }
     )
+}
+
+private enum class TestCategory(val label: String) {
+    ALL("All"),
+    POWER("Power"),
+    DISPLAY("Display"),
+    INPUT("Input"),
+    AUDIO("Audio")
+}
+
+@Composable
+private fun TestCard(
+    icon: ImageVector,
+    title: String,
+    trailing: String? = null,
+    content: @Composable () -> Unit
+) {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(20.dp),
+        color = MaterialTheme.colorScheme.surface,
+        tonalElevation = 1.dp
+    ) {
+        Column(modifier = Modifier.padding(18.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(36.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+                Spacer(modifier = Modifier.width(12.dp))
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.weight(1f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                if (trailing != null) {
+                    Text(
+                        text = trailing,
+                        style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+            Spacer(modifier = Modifier.height(12.dp))
+            content()
+        }
+    }
 }
