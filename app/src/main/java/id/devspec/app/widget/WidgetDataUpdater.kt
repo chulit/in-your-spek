@@ -55,8 +55,9 @@ object WidgetDataUpdater {
         val socName = socSpec?.commercialName ?: rawSoc
         val powerStr = bat.powerWatts?.let { String.format(Locale.US, "%.1fW", it) } ?: bat.status
 
+        val resolvedModel = id.devspec.app.data.util.DeviceNameResolver.resolveMarketName(context)
         return WidgetSnapshot(
-            deviceModel = Build.MODEL,
+            deviceModel = resolvedModel,
             socShortName = socName,
             androidLabel = "Android ${Build.VERSION.RELEASE}",
             batteryLevel = bat.level,
