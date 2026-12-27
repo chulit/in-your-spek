@@ -16,8 +16,10 @@ import id.devspec.app.data.model.BatteryInfo
 import id.devspec.app.data.model.BatteryMonitorSummary
 import id.devspec.app.data.model.BenchmarkResult
 import id.devspec.app.data.model.BenchmarkStage
+import id.devspec.app.data.model.BluetoothDeviceEntry
 import id.devspec.app.data.model.CameraDeviceInfo
 import id.devspec.app.data.model.DashboardSnapshot
+import id.devspec.app.data.model.GpsStatusInfo
 import id.devspec.app.data.model.HardwareInfo
 import id.devspec.app.data.model.IntegrityReport
 import id.devspec.app.data.model.NetworkInfo
@@ -145,5 +147,13 @@ class DeviceRepository(context: Context) {
 
     suspend fun getIntegrityReport(): IntegrityReport = withContext(Dispatchers.IO) {
         tools.getIntegrityReport()
+    }
+
+    suspend fun getPairedBluetoothDevices(): List<BluetoothDeviceEntry> = withContext(Dispatchers.IO) {
+        tools.listPairedBluetoothDevices()
+    }
+
+    suspend fun getGpsStatus(): GpsStatusInfo = withContext(Dispatchers.IO) {
+        tools.readGpsStatus()
     }
 }

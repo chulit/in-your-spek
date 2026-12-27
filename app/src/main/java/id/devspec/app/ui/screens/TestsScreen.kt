@@ -573,8 +573,18 @@ private fun triggerBiometricTest(context: Context, onResult: (String) -> Unit) {
         onResult("BiometricPrompt requires Android 9+ (API 28)")
         return
     }
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
         val bm = context.getSystemService(BiometricManager::class.java)
+        val authenticators = BiometricManager.Authenticators.BIOMETRIC_STRONG or
+            BiometricManager.Authenticators.BIOMETRIC_WEAK
+        val status = bm?.canAuthenticate(authenticators)
+        if (status != BiometricManager.BIOMETRIC_SUCCESS) {
+            onResult("Biometrics unavailable or not enrolled (code $status)")
+            return
+        }
+    } else if (Build.VERSION.SDK_INT == Build.VERSION_CODES.Q) {
+        val bm = context.getSystemService(BiometricManager::class.java)
+        @Suppress("DEPRECATION")
         val status = bm?.canAuthenticate()
         if (status != BiometricManager.BIOMETRIC_SUCCESS) {
             onResult("Biometrics unavailable or not enrolled (code $status)")

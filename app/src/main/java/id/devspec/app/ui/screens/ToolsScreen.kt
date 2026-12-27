@@ -50,11 +50,20 @@ fun ToolsScreen(viewModel: DeviceViewModel) {
     val usbDevices by viewModel.usbDevices.collectAsStateWithLifecycle()
     val wifiScans by viewModel.wifiScans.collectAsStateWithLifecycle()
     val integrity by viewModel.integrityReport.collectAsStateWithLifecycle()
+    val bluetoothDevices by viewModel.bluetoothDevices.collectAsStateWithLifecycle()
+    val gpsStatus by viewModel.gpsStatus.collectAsStateWithLifecycle()
 
     var monitorActive by remember { mutableStateOf(FloatingMonitorService.isRunning) }
     var locationGranted by remember {
         mutableStateOf(
             ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) ==
+                PackageManager.PERMISSION_GRANTED
+        )
+    }
+    var bluetoothGranted by remember {
+        mutableStateOf(
+            Build.VERSION.SDK_INT < Build.VERSION_CODES.S ||
+                ContextCompat.checkSelfPermission(context, Manifest.permission.BLUETOOTH_CONNECT) ==
                 PackageManager.PERMISSION_GRANTED
         )
     }
@@ -72,7 +81,17 @@ fun ToolsScreen(viewModel: DeviceViewModel) {
         contract = ActivityResultContracts.RequestPermission()
     ) { granted ->
         locationGranted = granted
-        if (granted) viewModel.refreshWifiScan()
+        if (granted) {
+            viewModel.refreshWifiScan()
+            viewModel.refreshGpsStatus()
+        }
+    }
+
+    val bluetoothLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        bluetoothGranted = granted
+        if (granted) viewModel.refreshBluetoothDevices()
     }
 
     LaunchedEffect(Unit) {
@@ -251,6 +270,76 @@ fun ToolsScreen(viewModel: DeviceViewModel) {
                             )
                         }
                     }
+                }
+            }
+        }
+
+        item {
+            SectionCard(title = "Bluetooth Paired Devices", trailing = "${bluetoothDevices.size} devices") {
+                if (!bluetoothGranted && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    Text(
+                        text = "Grant Nearby Devices permission to list paired Bluetooth devices.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Button(
+                        onClick = { bluetoothLauncher.launch(Manifest.permission.BLUETOOTH_CONNECT) },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("Grant Bluetooth Access")
+                    }
+                } else {
+                    if (bluetoothDevices.isEmpty()) {
+                        Text(
+                            text = "No paired Bluetooth devices found.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    } else {
+                        bluetoothDevices.forEachIndexed { idx, dev ->
+                            SpecRow(
+                                label = dev.name,
+                                value = "${dev.deviceType}\n${dev.address}",
+                                showDivider = idx < bluetoothDevices.lastIndex
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        item {
+            SectionCard(title = "GPS Tools") {
+                val gps = gpsStatus
+                SpecRow(
+                    "GPS Provider",
+                    if (gps?.gpsEnabled == true) "Enabled" else "Disabled",
+                    valueColor = if (gps?.gpsEnabled == true) DevSpecTertiary else MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                SpecRow("Network Location", if (gps?.networkEnabled == true) "Enabled" else "Disabled")
+                if (!locationGranted) {
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Button(
+                        onClick = { locationLauncher.launch(Manifest.permission.ACCESS_FINE_LOCATION) },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("Grant Location for GPS Readout")
+                    }
+                } else {
+                    SpecRow(
+                        "Latitude",
+                        gps?.latitude?.let { String.format(Locale.US, "%.6f", it) } ?: "No fix yet"
+                    )
+                    SpecRow(
+                        "Longitude",
+                        gps?.longitude?.let { String.format(Locale.US, "%.6f", it) } ?: "No fix yet"
+                    )
+                    SpecRow(
+                        "Accuracy",
+                        gps?.accuracyMeters?.let { String.format(Locale.US, "±%.1f m", it) } ?: "N/A",
+                        showDivider = false
+                    )
                 }
             }
         }

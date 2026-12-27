@@ -1,5 +1,6 @@
 package id.devspec.app.ui.screens
 
+import android.content.Intent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -13,6 +14,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -21,11 +23,13 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import id.devspec.app.data.util.DeviceFormatters
+import id.devspec.app.data.util.DeviceReportBuilder
 import id.devspec.app.ui.components.MetricBar
 import id.devspec.app.ui.components.SectionCard
 import id.devspec.app.ui.components.SpecRow
@@ -38,6 +42,10 @@ import java.util.Locale
 @Composable
 fun DashboardScreen(viewModel: DeviceViewModel) {
     val snapshot by viewModel.dashboard.collectAsStateWithLifecycle()
+    val hw by viewModel.hardware.collectAsStateWithLifecycle()
+    val sys by viewModel.system.collectAsStateWithLifecycle()
+    val bat by viewModel.battery.collectAsStateWithLifecycle()
+    val context = LocalContext.current
 
     if (snapshot == null) {
         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -142,6 +150,23 @@ fun DashboardScreen(viewModel: DeviceViewModel) {
                     "${DeviceFormatters.formatDuration(data.deepSleepMs)} (${String.format(Locale.US, "%.1f%%", data.deepSleepPercent)})",
                     showDivider = false
                 )
+            }
+        }
+
+        item {
+            Button(
+                onClick = {
+                    val report = DeviceReportBuilder.buildTextReport(hw, sys, bat)
+                    val sendIntent = Intent(Intent.ACTION_SEND).apply {
+                        type = "text/plain"
+                        putExtra(Intent.EXTRA_SUBJECT, "DevSpec Report - ${data.deviceName}")
+                        putExtra(Intent.EXTRA_TEXT, report)
+                    }
+                    context.startActivity(Intent.createChooser(sendIntent, "Share Device Report"))
+                },
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text("Share Device Report")
             }
         }
     }

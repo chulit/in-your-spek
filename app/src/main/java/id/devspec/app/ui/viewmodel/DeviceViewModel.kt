@@ -8,8 +8,10 @@ import id.devspec.app.data.model.BatteryInfo
 import id.devspec.app.data.model.BatteryMonitorSummary
 import id.devspec.app.data.model.BenchmarkResult
 import id.devspec.app.data.model.BenchmarkStage
+import id.devspec.app.data.model.BluetoothDeviceEntry
 import id.devspec.app.data.model.CameraDeviceInfo
 import id.devspec.app.data.model.DashboardSnapshot
+import id.devspec.app.data.model.GpsStatusInfo
 import id.devspec.app.data.model.HardwareInfo
 import id.devspec.app.data.model.IntegrityReport
 import id.devspec.app.data.model.NetworkInfo
@@ -142,6 +144,12 @@ class DeviceViewModel(private val repository: DeviceRepository) : ViewModel() {
     private val _integrityReport = MutableStateFlow<IntegrityReport?>(null)
     val integrityReport: StateFlow<IntegrityReport?> = _integrityReport.asStateFlow()
 
+    private val _bluetoothDevices = MutableStateFlow<List<BluetoothDeviceEntry>>(emptyList())
+    val bluetoothDevices: StateFlow<List<BluetoothDeviceEntry>> = _bluetoothDevices.asStateFlow()
+
+    private val _gpsStatus = MutableStateFlow<GpsStatusInfo?>(null)
+    val gpsStatus: StateFlow<GpsStatusInfo?> = _gpsStatus.asStateFlow()
+
     fun refreshToolsData(isScreenOn: Boolean = true) {
         viewModelScope.launch {
             repository.recordBatterySampleNow(isScreenOn)
@@ -149,6 +157,20 @@ class DeviceViewModel(private val repository: DeviceRepository) : ViewModel() {
             _usbDevices.value = repository.getUsbDevices()
             _wifiScans.value = repository.getWifiScanResults()
             _integrityReport.value = repository.getIntegrityReport()
+            _bluetoothDevices.value = repository.getPairedBluetoothDevices()
+            _gpsStatus.value = repository.getGpsStatus()
+        }
+    }
+
+    fun refreshBluetoothDevices() {
+        viewModelScope.launch {
+            _bluetoothDevices.value = repository.getPairedBluetoothDevices()
+        }
+    }
+
+    fun refreshGpsStatus() {
+        viewModelScope.launch {
+            _gpsStatus.value = repository.getGpsStatus()
         }
     }
 

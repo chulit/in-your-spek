@@ -1,10 +1,15 @@
 package id.devspec.app.data.datasource
 
 import android.annotation.SuppressLint
+import android.bluetooth.BluetoothDevice
+import android.bluetooth.BluetoothManager
 import android.content.Context
 import android.hardware.usb.UsbManager
+import android.location.LocationManager
 import android.net.wifi.WifiManager
 import android.os.Build
+import id.devspec.app.data.model.BluetoothDeviceEntry
+import id.devspec.app.data.model.GpsStatusInfo
 import id.devspec.app.data.model.IntegrityReport
 import id.devspec.app.data.model.UsbDeviceEntry
 import id.devspec.app.data.model.WifiScanEntry
@@ -66,6 +71,46 @@ class ToolsDataSource(
             verifiedBootState = verifiedBoot,
             bootloaderStatus = bootloaderStatus,
             buildTags = Build.TAGS ?: "Unknown"
+        )
+    }
+
+    @SuppressLint("MissingPermission")
+    fun listPairedBluetoothDevices(): List<BluetoothDeviceEntry> = runCatching {
+        val bm = context.getSystemService(Context.BLUETOOTH_SERVICE) as? BluetoothManager
+        val adapter = bm?.adapter ?: return emptyList()
+        adapter.bondedDevices.orEmpty().map { dev ->
+            val type = when (dev.type) {
+                BluetoothDevice.DEVICE_TYPE_CLASSIC -> "Classic"
+                BluetoothDevice.DEVICE_TYPE_LE -> "BLE"
+                BluetoothDevice.DEVICE_TYPE_DUAL -> "Dual"
+                else -> "Unknown"
+            }
+            BluetoothDeviceEntry(
+                name = dev.name ?: "Unnamed Device",
+                address = dev.address ?: "N/A",
+                deviceType = type
+            )
+        }
+    }.getOrDefault(emptyList())
+
+    @SuppressLint("MissingPermission")
+    fun readGpsStatus(): GpsStatusInfo {
+        val lm = context.getSystemService(Context.LOCATION_SERVICE) as? LocationManager
+        val gpsEnabled = runCatching { lm?.isProviderEnabled(LocationManager.GPS_PROVIDER) == true }.getOrDefault(false)
+        val networkEnabled = runCatching { lm?.isProviderEnabled(LocationManager.NETWORK_PROVIDER) == true }.getOrDefault(false)
+        val loc = runCatching {
+            lm?.getLastKnownLocation(LocationManager.GPS_PROVIDER)
+                ?: lm?.getLastKnownLocation(LocationManager.NETWORK_PROVIDER)
+        }.getOrNull()
+
+        return GpsStatusInfo(
+            gpsEnabled = gpsEnabled,
+            networkEnabled = networkEnabled,
+            latitude = loc?.latitude,
+            longitude = loc?.longitude,
+            altitudeMeters = loc?.takeIf { it.hasAltitude() }?.altitude,
+            accuracyMeters = loc?.takeIf { it.hasAccuracy() }?.accuracy,
+            provider = loc?.provider
         )
     }
 
