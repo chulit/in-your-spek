@@ -25,7 +25,19 @@ jobs:
         with:
           gradle-version: '8.8'
 
-      - name: Run unit tests and assemble compressed release APKs per ABI
+      - name: Decode release keystore from GitHub Secrets
+        if: env.KEYSTORE_BASE64 != ''
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+        run: |
+          echo "$KEYSTORE_BASE64" | base64 -d > "${RUNNER_TEMP}/release.jks"
+          echo "KEYSTORE_PATH=${RUNNER_TEMP}/release.jks" >> "$GITHUB_ENV"
+
+      - name: Run unit tests and assemble signed release APKs per ABI
+        env:
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: gradle testDebugUnitTest assembleRelease --no-daemon
 
       - name: Upload Release APKs (per ABI)
