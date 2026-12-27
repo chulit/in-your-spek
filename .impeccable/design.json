@@ -1,0 +1,287 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-27T12:18:00Z",
+  "title": "Design System: DevSpec",
+  "extensions": {
+    "colorMeta": {
+      "technical-blue-dark": {
+        "role": "primary",
+        "displayName": "Technical Blue (Dark)",
+        "canonical": "#93C5FD",
+        "tonalRamp": [
+          "#0A2540",
+          "#172D4A",
+          "#1E4E8C",
+          "#2B6CB0",
+          "#4A90E2",
+          "#6EA8FE",
+          "#93C5FD",
+          "#DCEBFF"
+        ]
+      },
+      "technical-blue-light": {
+        "role": "primary",
+        "displayName": "Technical Blue (Light)",
+        "canonical": "#1E4E8C",
+        "tonalRamp": [
+          "#0D2847",
+          "#143A69",
+          "#1E4E8C",
+          "#2B6CB0",
+          "#4B86CC",
+          "#76A8E0",
+          "#AFCBF0",
+          "#DCE8F8"
+        ]
+      },
+      "slate-canvas-dark": {
+        "role": "neutral",
+        "displayName": "Slate Canvas (Dark)",
+        "canonical": "#111316",
+        "tonalRamp": [
+          "#0B0D0F",
+          "#111316",
+          "#171A1F",
+          "#22272E",
+          "#343B45",
+          "#55606E",
+          "#9AA4B2",
+          "#E6E9EE"
+        ]
+      },
+      "slate-surface-dark": {
+        "role": "neutral",
+        "displayName": "Slate Surface (Dark)",
+        "canonical": "#171A1F",
+        "tonalRamp": [
+          "#0F1216",
+          "#171A1F",
+          "#1E2228",
+          "#262C34",
+          "#343B45",
+          "#5D6775",
+          "#A0AAB8",
+          "#EBEEF2"
+        ]
+      },
+      "slate-canvas-light": {
+        "role": "neutral",
+        "displayName": "Slate Canvas (Light)",
+        "canonical": "#F6F7F9",
+        "tonalRamp": [
+          "#14171A",
+          "#323A44",
+          "#55606E",
+          "#7C8794",
+          "#A4AEBA",
+          "#C8CFD8",
+          "#E1E5EB",
+          "#F6F7F9"
+        ]
+      },
+      "semantic-mint-dark": {
+        "role": "semantic",
+        "displayName": "Semantic Mint (Dark)",
+        "canonical": "#6EE7B7",
+        "tonalRamp": [
+          "#022C22",
+          "#064E3B",
+          "#047857",
+          "#059669",
+          "#10B981",
+          "#34D399",
+          "#6EE7B7",
+          "#D1FAE5"
+        ]
+      },
+      "semantic-amber-dark": {
+        "role": "semantic",
+        "displayName": "Semantic Amber (Dark)",
+        "canonical": "#FCD34D",
+        "tonalRamp": [
+          "#451A03",
+          "#78350F",
+          "#B45309",
+          "#D97706",
+          "#F59E0B",
+          "#FBBF24",
+          "#FCD34D",
+          "#FEF3C7"
+        ]
+      },
+      "semantic-coral-dark": {
+        "role": "semantic",
+        "displayName": "Semantic Coral (Dark)",
+        "canonical": "#FCA5A5",
+        "tonalRamp": [
+          "#3B0A0A",
+          "#7F1D1D",
+          "#B91C1C",
+          "#DC2626",
+          "#EF4444",
+          "#F87171",
+          "#FCA5A5",
+          "#FEE2E2"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "display": {
+        "displayName": "Display",
+        "purpose": "Oversized hero readings such as live Battery percentage."
+      },
+      "headline": {
+        "displayName": "Headline",
+        "purpose": "Commercial device names, RAM/Storage percentages, and peak CPU frequency."
+      },
+      "title": {
+        "displayName": "Title",
+        "purpose": "Card titles, section headers, and navigation banners."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "Specification labels and tabular numeric values."
+      },
+      "label": {
+        "displayName": "Label",
+        "purpose": "Chart summaries, StateTag labels, and bottom navigation items."
+      },
+      "identifier-mono": {
+        "displayName": "Identifier Mono",
+        "purpose": "Raw technical identifiers only (kernel, package, IP, build ID, codecs)."
+      }
+    },
+    "shadows": [
+      {
+        "name": "none-tonal",
+        "value": "none",
+        "purpose": "Flat Material 3 tonal elevation (1dp surface lift over canvas)."
+      }
+    ],
+    "motion": [
+      {
+        "name": "meter-spring",
+        "value": "spring(stiffness = Spring.StiffnessLow)",
+        "purpose": "Smoothly glides live RAM, storage, battery, and CPU bars."
+      },
+      {
+        "name": "wave-loop-idle",
+        "value": "linear 3200ms infinite",
+        "purpose": "Gentle sine-wave liquid motion inside Battery cell while discharging."
+      },
+      {
+        "name": "wave-loop-charging",
+        "value": "linear 1600ms infinite",
+        "purpose": "Faster sine-wave motion inside Battery cell while charging."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "compact",
+        "value": "600dp"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "Primary thumb-zone action button (e.g. Share report).",
+      "html": "<button class=\"ds-btn-primary\">Share report</button>",
+      "css": ".ds-btn-primary { display: inline-flex; align-items: center; justify-content: center; height: 52px; padding: 0 20px; border: none; border-radius: 14px; background: #93C5FD; color: #0A2540; font: 600 14px/1 Roboto, sans-serif; cursor: pointer; transition: opacity 0.15s ease; } .ds-btn-primary:hover { opacity: 0.92; } .ds-btn-primary:focus-visible { outline: 2px solid #DCEBFF; outline-offset: 2px; } .ds-btn-primary:active { opacity: 0.84; }"
+    },
+    {
+      "name": "Tonal Button",
+      "kind": "button",
+      "refersTo": "button-tonal",
+      "description": "Secondary thumb-zone action button (e.g. Export JSON).",
+      "html": "<button class=\"ds-btn-tonal\">Export JSON</button>",
+      "css": ".ds-btn-tonal { display: inline-flex; align-items: center; justify-content: center; height: 52px; padding: 0 20px; border: none; border-radius: 14px; background: #22272E; color: #E6E9EE; font: 600 14px/1 Roboto, sans-serif; cursor: pointer; transition: background 0.15s ease; } .ds-btn-tonal:hover { background: #2A313A; } .ds-btn-tonal:focus-visible { outline: 2px solid #93C5FD; outline-offset: 2px; } .ds-btn-tonal:active { background: #1E2329; }"
+    },
+    {
+      "name": "State Tag",
+      "kind": "chip",
+      "refersTo": "state-tag",
+      "description": "Subtle tonal pill strictly for real binary or categorical states.",
+      "html": "<span class=\"ds-state-tag\">Charging</span>",
+      "css": ".ds-state-tag { display: inline-block; padding: 3px 8px; border-radius: 6px; background: #172D4A; color: #DCEBFF; font: 500 12px/1.3 Roboto, sans-serif; font-variant-numeric: tabular-nums; }"
+    },
+    {
+      "name": "Tonal Group",
+      "kind": "card",
+      "refersTo": "tonal-group",
+      "description": "Grouped specification card with 0.5dp hairline dividers.",
+      "html": "<div class=\"ds-tonal-group\"><div class=\"ds-data-row\"><span>Uptime</span><strong>4h 12m 08s</strong></div><div class=\"ds-data-row ds-last\"><span>Deep sleep</span><strong>2h 31m (60%)</strong></div></div>",
+      "css": ".ds-tonal-group { background: #171A1F; border-radius: 16px; padding: 6px 16px; color: #E6E9EE; font-family: Roboto, sans-serif; } .ds-data-row { display: flex; justify-content: space-between; padding: 11px 0; border-bottom: 0.5px solid #262C34; font-size: 14px; } .ds-data-row span { color: #9AA4B2; } .ds-data-row strong { font-weight: 500; font-variant-numeric: tabular-nums; } .ds-data-row.ds-last { border-bottom: none; }"
+    },
+    {
+      "name": "Hero Card",
+      "kind": "card",
+      "refersTo": "hero-card",
+      "description": "Primary device identity or battery hero surface with 24dp radius.",
+      "html": "<div class=\"ds-hero-card\"><div class=\"ds-hero-title\">Battery status</div><div class=\"ds-hero-value\">78%</div><div class=\"ds-hero-sub\">6h 15m remaining</div></div>",
+      "css": ".ds-hero-card { background: #171A1F; border-radius: 24px; padding: 20px; color: #E6E9EE; font-family: Roboto, sans-serif; } .ds-hero-title { font-size: 16px; font-weight: 600; margin-bottom: 12px; } .ds-hero-value { font-size: 52px; font-weight: 600; line-height: 1.08; color: #93C5FD; font-variant-numeric: tabular-nums; } .ds-hero-sub { font-size: 14px; color: #9AA4B2; margin-top: 4px; }"
+    },
+    {
+      "name": "Navigation Bar",
+      "kind": "nav",
+      "refersTo": "tonal-group",
+      "description": "Material 3 bottom navigation bar with 5 top-level destinations.",
+      "html": "<nav class=\"ds-nav\"><span class=\"ds-active\">Dashboard</span><span>Hardware</span><span>System</span><span>Battery</span><span>More</span></nav>",
+      "css": ".ds-nav { display: flex; justify-content: space-around; align-items: center; height: 64px; background: #171A1F; color: #9AA4B2; font: 500 12px/1 Roboto, sans-serif; } .ds-nav .ds-active { color: #DCEBFF; background: #172D4A; padding: 6px 14px; border-radius: 16px; }"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Quiet Instrument",
+    "overview": "DevSpec is designed like a calibrated laboratory instrument you can carry in your pocket: calm, legible, and free of decorative noise. Every surface serves real hardware telemetry rather than competing for attention, allowing live metrics—CPU clocks, memory pressure, battery current, thermal load—to stand out naturally against quiet neutral slate planes.\n\nThe system deliberately rejects neon cyber-telemetry aesthetics: no glowing borders, no dark-blue glassmorphism gradients, no eyebrow/kicker labels stacked above headings, no rainbow icon boxes, and no decorative ring gauges. Hierarchy comes from proportion, whitespace, tabular numerals, and a single restrained accent that gracefully yields to Material You Dynamic Color when enabled.",
+    "keyCharacteristics": [
+      "Flat Material 3 tonal hierarchy with zero hard drop shadows.",
+      "One calm primary accent (Technical Blue) that adapts automatically to Dynamic Color on Android 12+.",
+      "Semantic status colors (Mint, Amber, Coral) reserved strictly for real system conditions.",
+      "Tabular numerals (tnum) on every live numeric readout; monospace restricted solely to raw technical identifiers.",
+      "Native Android Material 3 navigation, touch targets (≥ 48dp), and system-scaled typography (sp)."
+    ],
+    "rules": [
+      {
+        "name": "The Accent Unity Rule",
+        "body": "Live gauges, charts, and interactive highlights inherit MaterialTheme.colorScheme.primary so enabling Material You Dynamic Color re-themes the entire instrument harmoniously.",
+        "section": "colors"
+      },
+      {
+        "name": "The Semantic Honesty Rule",
+        "body": "Semantic Mint, Amber, and Coral never decorate neutral icons or cards; they appear exclusively when reporting a real state or threshold warning.",
+        "section": "colors"
+      },
+      {
+        "name": "The Value-Over-Label Rule",
+        "body": "Numeric telemetry values must always outsize or outweigh their captions so live readings scan before labels.",
+        "section": "typography"
+      },
+      {
+        "name": "The Hairline Rule",
+        "body": "Separate rows inside a TonalGroup with a single 0.5dp HorizontalDivider using outlineVariant; never nest bordered boxes inside cards.",
+        "section": "elevation"
+      }
+    ],
+    "dos": [
+      "Do use Material 3 color roles (primary, surface, surfaceVariant, outlineVariant, error) so light/dark themes and Dynamic Color stay accurate.",
+      "Do apply fontFeatureSettings = \"tnum\" on every numeric metric, counter, clock speed, and percentage.",
+      "Do keep interactive controls at least 48dp tall/wide (52dp for primary action buttons).",
+      "Do label unavailable or Android-restricted telemetry honestly as N/A or Restricted.",
+      "Do animate live bar and wave transitions smoothly using animateFloatAsState / rememberInfiniteTransition."
+    ],
+    "donts": [
+      "Don't add glowing neon borders, outer drop shadows, or cyber-telemetry gradients.",
+      "Don't place uppercase eyebrow/kicker labels above headings.",
+      "Don't nest bordered cards inside other bordered cards or use HorizontalDivider thicker than 0.5dp inside spec lists.",
+      "Don't use FontFamily.Monospace for prose labels, headings, or ordinary numeric stats.",
+      "Don't use semantic Mint, Amber, or Coral colors purely for decoration or multi-colored icon avatars."
+    ]
+  },
+  "designMdFingerprint": {
+    "algorithm": "sha256",
+    "normalization": "lf-v1",
+    "digest": "3c14529d829ffb45a41b286e7f2119497a67738a5ba9fc3b6fb409ae696f7702"
+  }
+}

@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -29,10 +30,10 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ShowChart
 import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.DeviceThermostat
-import androidx.compose.material.icons.rounded.ShowChart
 import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
@@ -61,6 +62,9 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -90,10 +94,14 @@ fun BatteryScreen(
     }
 
     val bat = info!!
+    val isCharging = bat.status.equals("Charging", ignoreCase = true)
+
+    // Store true signed current readings so charge/discharge transitions stay accurate
     val currentHistory = remember { mutableStateListOf<Float>() }
-    LaunchedEffect(bat.currentMa, bat.voltageMv, bat.level) {
-        val sample = bat.currentMa ?: 0f
-        currentHistory.add(sample)
+    LaunchedEffect(bat.currentMa, bat.status, bat.voltageMv, bat.level) {
+        val raw = bat.currentMa ?: return@LaunchedEffect
+        val signed = if (isCharging) abs(raw) else -abs(raw)
+        currentHistory.add(signed)
         while (currentHistory.size > 36) {
             currentHistory.removeAt(0)
         }
@@ -102,6 +110,7 @@ fun BatteryScreen(
     // Match the app's active accent (supports Dynamic Color too); reserve error only for real alerts
     val isAlert = bat.temperatureC >= 40f || bat.level <= 15
     val accent = if (isAlert) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
+    val onAccent = if (isAlert) MaterialTheme.colorScheme.onError else MaterialTheme.colorScheme.onPrimary
     val accentContainer = if (isAlert) {
         MaterialTheme.colorScheme.error.copy(alpha = 0.14f)
     } else {
@@ -141,11 +150,13 @@ fun BatteryScreen(
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        // 1. Creative Animated Liquid Cell Hero Card
+        // 1. Animated Liquid Cell Hero Card
         item {
             BatteryHeroCard(
                 bat = bat,
+                isCharging = isCharging,
                 accent = accent,
+                onAccent = onAccent,
                 accentContainer = accentContainer,
                 onAccentContainer = onAccentContainer,
                 estimatedFullMah = estimatedFullMah ?: designMah
@@ -156,6 +167,7 @@ fun BatteryScreen(
         item {
             BatteryCurrentGraphCard(
                 bat = bat,
+                isCharging = isCharging,
                 accent = accent,
                 history = currentHistory
             )
@@ -180,10 +192,15 @@ fun BatteryScreen(
             Surface(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .heightIn(min = 64.dp)
                     .clip(RoundedCornerShape(20.dp))
                     .then(
                         if (onOpenMonitor != null) {
-                            Modifier.clickable(onClick = onOpenMonitor)
+                            Modifier.clickable(
+                                role = Role.Button,
+                                onClickLabel = "Open Battery Monitor",
+                                onClick = onOpenMonitor
+                            )
                         } else {
                             Modifier
                         }
@@ -194,7 +211,7 @@ fun BatteryScreen(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 16.dp),
+                        .padding(horizontal = 16.dp, vertical = 14.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
@@ -206,7 +223,7 @@ fun BatteryScreen(
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
-                            imageVector = Icons.Rounded.ShowChart,
+                            imageVector = Icons.AutoMirrored.Rounded.ShowChart,
                             contentDescription = null,
                             tint = onAccentContainer,
                             modifier = Modifier.size(20.dp)
@@ -217,17 +234,21 @@ fun BatteryScreen(
                             text = "Battery Monitor",
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.SemiBold,
-                            color = onAccentContainer
+                            color = onAccentContainer,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                         Text(
                             text = "Current, voltage and level history",
                             style = MaterialTheme.typography.bodySmall,
-                            color = onAccentContainer.copy(alpha = 0.78f)
+                            color = onAccentContainer.copy(alpha = 0.78f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                     Icon(
                         imageVector = Icons.Rounded.ChevronRight,
-                        contentDescription = "Open Battery Monitor",
+                        contentDescription = null,
                         tint = onAccentContainer.copy(alpha = 0.8f),
                         modifier = Modifier.size(22.dp)
                     )
@@ -240,12 +261,14 @@ fun BatteryScreen(
 @Composable
 private fun BatteryHeroCard(
     bat: BatteryInfo,
+    isCharging: Boolean,
     accent: Color,
+    onAccent: Color,
     accentContainer: Color,
     onAccentContainer: Color,
     estimatedFullMah: Int?
 ) {
-    val isCharging = bat.status.equals("Charging", ignoreCase = true)
+    val isFull = bat.status.equals("Full", ignoreCase = true)
     val absCurrent = bat.currentMa?.let { abs(it) } ?: 0f
 
     val estimateMinutes = remember(bat.chargeCounterMah, estimatedFullMah, absCurrent, isCharging) {
@@ -267,6 +290,17 @@ private fun BatteryHeroCard(
         val signedMa = if (isCharging) abs(current) else -abs(current)
         val pctPerMin = (signedMa / cap) * 100f / 60f
         if (abs(pctPerMin) < 0.005f) null else pctPerMin
+    }
+
+    val statusSubtitle = when {
+        isFull -> "Fully charged"
+        estimateMinutes != null -> {
+            val h = estimateMinutes / 60
+            val m = estimateMinutes % 60
+            val timeStr = if (h > 0) "${h}h ${m}m" else "${m}m"
+            if (isCharging) "$timeStr until full" else "$timeStr remaining"
+        }
+        else -> bat.plugged
     }
 
     val voltageText = if (bat.voltageMv > 0) {
@@ -314,8 +348,10 @@ private fun BatteryHeroCard(
             ) {
                 LiquidBatteryCell(
                     level = bat.level,
+                    status = bat.status,
                     isCharging = isCharging,
-                    accent = accent
+                    accent = accent,
+                    onAccent = onAccent
                 )
 
                 Column(
@@ -333,15 +369,12 @@ private fun BatteryHeroCard(
                         maxLines = 1
                     )
                     Text(
-                        text = estimateMinutes?.let { mins ->
-                            val h = mins / 60
-                            val m = mins % 60
-                            val timeStr = if (h > 0) "${h}h ${m}m" else "${m}m"
-                            if (isCharging) "$timeStr until full" else "$timeStr remaining"
-                        } ?: bat.plugged,
+                        text = statusSubtitle,
                         style = MaterialTheme.typography.titleSmall.copy(fontFeatureSettings = "tnum"),
                         fontWeight = FontWeight.Medium,
-                        color = MaterialTheme.colorScheme.onSurface
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                     Text(
                         text = ratePercentPerMin?.let {
@@ -391,8 +424,10 @@ private fun BatteryHeroCard(
 @Composable
 private fun LiquidBatteryCell(
     level: Int,
+    status: String,
     isCharging: Boolean,
-    accent: Color
+    accent: Color,
+    onAccent: Color
 ) {
     val trackColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f)
     val outlineColor = accent.copy(alpha = 0.45f)
@@ -416,9 +451,9 @@ private fun LiquidBatteryCell(
         ),
         label = "wave_phase"
     )
-    val waveAmp by animateFloatAsState(
+    val waveAmpDp by animateFloatAsState(
         targetValue = if (level in 3..97) {
-            if (isCharging) 5f else 2.5f
+            if (isCharging) 2.5f else 1.25f
         } else 0f,
         animationSpec = tween(durationMillis = 400, easing = FastOutSlowInEasing),
         label = "wave_amp"
@@ -427,7 +462,10 @@ private fun LiquidBatteryCell(
     Box(
         modifier = Modifier
             .width(68.dp)
-            .height(104.dp),
+            .height(104.dp)
+            .semantics {
+                contentDescription = "Battery level $level percent, $status"
+            },
         contentAlignment = Alignment.Center
     ) {
         Canvas(modifier = Modifier.fillMaxSize()) {
@@ -438,6 +476,7 @@ private fun LiquidBatteryCell(
             val bodyTop = capH + 3.dp.toPx()
             val bodyH = h - bodyTop
             val corner = CornerRadius(16.dp.toPx(), 16.dp.toPx())
+            val waveAmpPx = waveAmpDp.dp.toPx()
 
             // Battery terminal nub at top
             drawRoundRect(
@@ -474,7 +513,7 @@ private fun LiquidBatteryCell(
                     moveTo(0f, h)
                     var x = 0f
                     while (x <= w) {
-                        val y = fillTopY + sin((x / w) * 2f * PI.toFloat() + wavePhase + 1.4f) * waveAmp
+                        val y = fillTopY + sin((x / w) * 2f * PI.toFloat() + wavePhase + 1.4f) * waveAmpPx
                         lineTo(x, y)
                         x += 4f
                     }
@@ -488,7 +527,7 @@ private fun LiquidBatteryCell(
                     moveTo(0f, h)
                     var x = 0f
                     while (x <= w) {
-                        val y = fillTopY + sin((x / w) * 2f * PI.toFloat() + wavePhase) * waveAmp
+                        val y = fillTopY + sin((x / w) * 2f * PI.toFloat() + wavePhase) * waveAmpPx
                         lineTo(x, y)
                         x += 4f
                     }
@@ -518,8 +557,8 @@ private fun LiquidBatteryCell(
         if (isCharging) {
             Icon(
                 imageVector = Icons.Rounded.Bolt,
-                contentDescription = "Charging",
-                tint = if (level >= 45) MaterialTheme.colorScheme.onPrimary else accent,
+                contentDescription = null,
+                tint = if (level >= 48) onAccent else accent,
                 modifier = Modifier
                     .padding(top = 10.dp)
                     .size(28.dp)
@@ -557,7 +596,8 @@ private fun TelemetryChip(
                 text = label,
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
         }
         Text(
@@ -574,19 +614,16 @@ private fun TelemetryChip(
 @Composable
 private fun BatteryCurrentGraphCard(
     bat: BatteryInfo,
+    isCharging: Boolean,
     accent: Color,
     history: List<Float>
 ) {
     val gridColor = MaterialTheme.colorScheme.outlineVariant
-    val isCharging = bat.status.equals("Charging", ignoreCase = true)
-
-    val signedSamples = remember(history.size, history.lastOrNull(), isCharging) {
-        if (history.isEmpty()) listOf(0f) else history.map { if (isCharging) abs(it) else -abs(it) }
-    }
-    val currentVal = signedSamples.lastOrNull() ?: 0f
-    val minVal = signedSamples.minOrNull() ?: 0f
-    val maxVal = signedSamples.maxOrNull() ?: 0f
-    val avgVal = signedSamples.average().toFloat()
+    val hasData = history.isNotEmpty()
+    val currentVal = history.lastOrNull()
+    val minVal = history.minOrNull()
+    val maxVal = history.maxOrNull()
+    val avgVal = if (hasData) history.average().toFloat() else null
 
     Surface(
         modifier = Modifier.fillMaxWidth(),
@@ -609,9 +646,13 @@ private fun BatteryCurrentGraphCard(
                     )
                     Spacer(modifier = Modifier.height(2.dp))
                     Text(
-                        text = bat.currentMa?.let {
+                        text = if (currentVal != null) {
                             String.format(Locale.US, "%+.0f mA", currentVal)
-                        } ?: "N/A",
+                        } else if (bat.currentMa == null) {
+                            "N/A"
+                        } else {
+                            "—"
+                        },
                         style = MaterialTheme.typography.headlineSmall.copy(fontFeatureSettings = "tnum"),
                         fontWeight = FontWeight.SemiBold,
                         color = accent
@@ -630,6 +671,13 @@ private fun BatteryCurrentGraphCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(96.dp)
+                    .semantics {
+                        contentDescription = if (currentVal != null) {
+                            "Live battery current graph, latest ${String.format(Locale.US, "%.0f", currentVal)} milliamps"
+                        } else {
+                            "Live battery current unavailable"
+                        }
+                    }
             ) {
                 val w = size.width
                 val h = size.height
@@ -648,7 +696,9 @@ private fun BatteryCurrentGraphCard(
                     )
                 }
 
-                val samples = if (signedSamples.size < 2) listOf(currentVal, currentVal) else signedSamples
+                if (!hasData) return@Canvas
+
+                val samples = if (history.size < 2) listOf(history.first(), history.first()) else history
                 val lo = samples.minOrNull() ?: 0f
                 val hi = samples.maxOrNull() ?: 0f
                 val span = (hi - lo).coerceAtLeast(100f)
@@ -720,15 +770,18 @@ private fun BatteryCurrentGraphCard(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                MiniStat(label = "Min", value = String.format(Locale.US, "%.0f mA", minVal))
+                MiniStat(
+                    label = "Min",
+                    value = minVal?.let { String.format(Locale.US, "%.0f mA", it) } ?: "—"
+                )
                 MiniStat(
                     label = "Avg",
-                    value = String.format(Locale.US, "%.0f mA", avgVal),
+                    value = avgVal?.let { String.format(Locale.US, "%.0f mA", it) } ?: "—",
                     alignment = Alignment.CenterHorizontally
                 )
                 MiniStat(
                     label = "Max",
-                    value = String.format(Locale.US, "%.0f mA", maxVal),
+                    value = maxVal?.let { String.format(Locale.US, "%.0f mA", it) } ?: "—",
                     alignment = Alignment.End
                 )
             }
@@ -752,7 +805,8 @@ private fun MiniStat(
             text = value,
             style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
             fontWeight = FontWeight.Medium,
-            color = MaterialTheme.colorScheme.onSurface
+            color = MaterialTheme.colorScheme.onSurface,
+            maxLines = 1
         )
     }
 }
