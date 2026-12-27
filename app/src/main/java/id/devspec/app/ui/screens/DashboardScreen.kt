@@ -17,6 +17,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -154,19 +155,38 @@ fun DashboardScreen(viewModel: DeviceViewModel) {
         }
 
         item {
-            Button(
-                onClick = {
-                    val report = DeviceReportBuilder.buildTextReport(hw, sys, bat)
-                    val sendIntent = Intent(Intent.ACTION_SEND).apply {
-                        type = "text/plain"
-                        putExtra(Intent.EXTRA_SUBJECT, "DevSpec Report - ${data.deviceName}")
-                        putExtra(Intent.EXTRA_TEXT, report)
-                    }
-                    context.startActivity(Intent.createChooser(sendIntent, "Share Device Report"))
-                },
-                modifier = Modifier.fillMaxWidth()
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Text("Share Device Report")
+                Button(
+                    onClick = {
+                        val report = DeviceReportBuilder.buildTextReport(hw, sys, bat)
+                        val sendIntent = Intent(Intent.ACTION_SEND).apply {
+                            type = "text/plain"
+                            putExtra(Intent.EXTRA_SUBJECT, "DevSpec Report - ${data.deviceName}")
+                            putExtra(Intent.EXTRA_TEXT, report)
+                        }
+                        context.startActivity(Intent.createChooser(sendIntent, "Share Device Report"))
+                    },
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Text("Share Text")
+                }
+                OutlinedButton(
+                    onClick = {
+                        val json = DeviceReportBuilder.buildJsonReport(hw, sys, bat)
+                        val sendIntent = Intent(Intent.ACTION_SEND).apply {
+                            type = "application/json"
+                            putExtra(Intent.EXTRA_SUBJECT, "DevSpec Report JSON - ${data.deviceName}")
+                            putExtra(Intent.EXTRA_TEXT, json)
+                        }
+                        context.startActivity(Intent.createChooser(sendIntent, "Share JSON Report"))
+                    },
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Text("Share JSON")
+                }
             }
         }
     }

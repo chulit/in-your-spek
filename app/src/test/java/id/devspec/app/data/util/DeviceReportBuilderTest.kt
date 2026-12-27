@@ -77,5 +77,13 @@ class DeviceReportBuilderTest {
         assertTrue(report.contains("Pixel Test"))
         assertTrue(report.contains("82%"))
         assertTrue(report.contains("5000 mAh"))
+
+        val json = DeviceReportBuilder.buildJsonReport(hw, sys, bat)
+        assertTrue(json.startsWith("{"))
+        assertTrue(json.endsWith("}"))
+        assertTrue(json.contains("\"soc\": \"Snapdragon Test\""))
+        assertTrue(json.contains("\"model\": \"Pixel Test\""))
+        assertTrue(json.contains("\"level\": 82"))
+        assertTrue(json.contains("\"capacityEstimateMah\": 5000"))
     }
 }

@@ -40,6 +40,7 @@ import id.devspec.app.ui.screens.SensorsScreen
 import id.devspec.app.ui.screens.SystemScreen
 import id.devspec.app.ui.screens.TestsScreen
 import id.devspec.app.ui.screens.ToolsScreen
+import id.devspec.app.data.util.ThemePreferences
 import id.devspec.app.ui.viewmodel.DeviceViewModel
 
 enum class DevSpecRoute(val route: String, val title: String, val icon: ImageVector? = null) {
@@ -67,7 +68,10 @@ private val bottomTabs = listOf(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun DevSpecNavHost(viewModel: DeviceViewModel) {
+fun DevSpecNavHost(
+    viewModel: DeviceViewModel,
+    themePreferences: ThemePreferences
+) {
     val navController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route ?: DevSpecRoute.DASHBOARD.route
@@ -131,7 +135,10 @@ fun DevSpecNavHost(viewModel: DeviceViewModel) {
             composable(DevSpecRoute.SYSTEM.route) { SystemScreen(viewModel) }
             composable(DevSpecRoute.BATTERY.route) { BatteryScreen(viewModel) }
             composable(DevSpecRoute.MORE.route) {
-                MoreMenuScreen(onNavigate = { route -> navController.navigate(route.route) })
+                MoreMenuScreen(
+                    themePreferences = themePreferences,
+                    onNavigate = { route -> navController.navigate(route.route) }
+                )
             }
             composable(DevSpecRoute.NETWORK.route) { NetworkScreen(viewModel) }
             composable(DevSpecRoute.CAMERA.route) { CameraScreen(viewModel) }

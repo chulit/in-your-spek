@@ -51,4 +51,84 @@ object DeviceReportBuilder {
             bat.capacityEstimateMah?.let { appendLine("Est. Capacity: $it mAh") }
         }
     }.trim()
+
+    fun buildJsonReport(
+        hw: HardwareInfo?,
+        sys: SystemInfo?,
+        bat: BatteryInfo?
+    ): String = buildString {
+        appendLine("{")
+        val sections = mutableListOf<String>()
+
+        if (sys != null) {
+            sections.add(
+                """
+  "system": {
+    "brand": ${q(sys.brand)},
+    "manufacturer": ${q(sys.manufacturer)},
+    "model": ${q(sys.model)},
+    "codename": ${q(sys.deviceCodename)},
+    "androidVersion": ${q(sys.androidVersion)},
+    "sdkInt": ${sys.sdkInt},
+    "securityPatch": ${q(sys.securityPatch)},
+    "buildId": ${q(sys.buildId)},
+    "bootloader": ${q(sys.bootloader)},
+    "kernel": ${q(sys.kernelVersion)},
+    "rootDetected": ${sys.rootDetected},
+    "isEmulator": ${sys.isEmulator}
+  }""".trimIndent()
+            )
+        }
+
+        if (hw != null) {
+            val abisJson = hw.cpuAbis.joinToString(", ") { q(it) }
+            sections.add(
+                """
+  "hardware": {
+    "soc": ${q(hw.socName)},
+    "socManufacturer": ${q(hw.socManufacturer)},
+    "cpuCores": ${hw.cpuCoreCount},
+    "cpuArchitecture": ${q(hw.cpuArchitecture)},
+    "abis": [$abisJson],
+    "frequencyRange": ${q(hw.cpuFrequencyRange)},
+    "ramTotalBytes": ${hw.ramTotalBytes},
+    "storageTotalBytes": ${hw.storageTotalBytes},
+    "displayResolution": ${q(hw.displayResolution)},
+    "displayDensityDpi": ${hw.displayDensityDpi},
+    "displayRefreshRateHz": ${String.format(Locale.US, "%.1f", hw.displayRefreshRateHz)},
+    "graphics": ${q(hw.glInfo)}
+  }""".trimIndent()
+            )
+        }
+
+        if (bat != null) {
+            sections.add(
+                """
+  "battery": {
+    "level": ${bat.level},
+    "status": ${q(bat.status)},
+    "health": ${q(bat.health)},
+    "technology": ${q(bat.technology)},
+    "temperatureC": ${String.format(Locale.US, "%.1f", bat.temperatureC)},
+    "voltageMv": ${bat.voltageMv},
+    "currentMa": ${bat.currentMa?.let { String.format(Locale.US, "%.1f", it) } ?: "null"},
+    "powerWatts": ${bat.powerWatts?.let { String.format(Locale.US, "%.2f", it) } ?: "null"},
+    "capacityEstimateMah": ${bat.capacityEstimateMah ?: "null"}
+  }""".trimIndent()
+            )
+        }
+
+        appendLine(sections.joinToString(",\n"))
+        append("}")
+    }
+
+    private fun q(value: String): String {
+        val escaped = value
+            .replace("\\", "\\\\")
+            .replace("\"", "\\\"")
+            .replace("\n", "\\n")
+            .replace("\r", "\\r")
+            .replace("\t", "\\t")
+        return "\"$escaped\""
+    }
 }
