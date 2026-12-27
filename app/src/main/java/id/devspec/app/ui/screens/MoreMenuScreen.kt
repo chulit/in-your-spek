@@ -1,5 +1,7 @@
 package id.devspec.app.ui.screens
 
+import android.content.Intent
+import android.net.Uri
 import android.os.Build
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -25,23 +27,41 @@ import androidx.compose.material.icons.filled.Sensors
 import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.Wifi
+import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import id.devspec.app.BuildConfig
+import id.devspec.app.data.util.AppUpdateInfo
 import id.devspec.app.data.util.ThemePreferences
+import id.devspec.app.data.util.UpdateChecker
 import id.devspec.app.ui.components.SectionCard
+import id.devspec.app.ui.components.SpecRow
 import id.devspec.app.ui.navigation.DevSpecRoute
+import id.devspec.app.ui.theme.DevSpecError
+import id.devspec.app.ui.theme.DevSpecTertiary
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 private data class MenuEntry(
     val route: DevSpecRoute,
@@ -65,7 +85,13 @@ fun MoreMenuScreen(
     themePreferences: ThemePreferences,
     onNavigate: (DevSpecRoute) -> Unit
 ) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val themeSettings by themePreferences.settings.collectAsStateWithLifecycle()
+
+    var checkingUpdate by remember { mutableStateOf(false) }
+    var updateInfo by remember { mutableStateOf<AppUpdateInfo?>(null) }
+    var updateError by remember { mutableStateOf<String?>(null) }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -110,6 +136,114 @@ fun MoreMenuScreen(
                         contentDescription = null,
                         tint = MaterialTheme.colorScheme.onSurfaceVariant
                     )
+                }
+            }
+        }
+
+        item {
+            Spacer(modifier = Modifier.height(4.dp))
+            SectionCard(title = "App Updates", trailing = "v${BuildConfig.VERSION_NAME}") {
+                val info = updateInfo
+                if (checkingUpdate) {
+                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Text(
+                        text = "Checking GitHub Releases...",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                } else if (info != null) {
+                    SpecRow("Current Version", "v${info.currentVersion}")
+                    SpecRow(
+                        "Latest Release",
+                        "v${info.latestVersion}",
+                        valueColor = if (info.isUpdateAvailable) DevSpecTertiary else MaterialTheme.colorScheme.onSurface
+                    )
+                    SpecRow(
+                        "Status",
+                        if (info.isUpdateAvailable) "Update Available" else "Up to Date",
+                        valueColor = if (info.isUpdateAvailable) DevSpecTertiary else MaterialTheme.colorScheme.onSurfaceVariant,
+                        showDivider = info.isUpdateAvailable
+                    )
+                    if (info.isUpdateAvailable) {
+                        if (info.matchedAbi != null) {
+                            Text(
+                                text = "Matched ABI: ${info.matchedAbi}",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontFamily = FontFamily.Monospace,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                        if (info.releaseNotes.isNotBlank()) {
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Text(
+                                text = info.releaseNotes.take(220),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Spacer(modifier = Modifier.height(10.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Button(
+                                onClick = {
+                                    val targetUrl = info.apkDownloadUrl ?: info.releasePageUrl
+                                    runCatching {
+                                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(targetUrl)))
+                                    }
+                                },
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Text("Download APK")
+                            }
+                            OutlinedButton(
+                                onClick = {
+                                    runCatching {
+                                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(info.releasePageUrl)))
+                                    }
+                                },
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Text("Releases")
+                            }
+                        }
+                    }
+                } else {
+                    Text(
+                        text = "Check chulit/in-your-spek GitHub Releases for newer compressed per-ABI APKs.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+
+                updateError?.let { err ->
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text(text = err, style = MaterialTheme.typography.bodySmall, color = DevSpecError)
+                }
+
+                Spacer(modifier = Modifier.height(10.dp))
+                OutlinedButton(
+                    onClick = {
+                        checkingUpdate = true
+                        updateError = null
+                        scope.launch {
+                            val result = withContext(Dispatchers.IO) {
+                                UpdateChecker.checkLatestRelease(
+                                    currentVersion = BuildConfig.VERSION_NAME,
+                                    supportedAbis = Build.SUPPORTED_ABIS.toList()
+                                )
+                            }
+                            checkingUpdate = false
+                            result.onSuccess { updateInfo = it }
+                                .onFailure { updateError = it.message ?: "Failed to check updates" }
+                        }
+                    },
+                    enabled = !checkingUpdate,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(if (info == null) "Check for Updates" else "Check Again")
                 }
             }
         }
