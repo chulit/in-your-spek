@@ -5,8 +5,8 @@ plugins {
 }
 
 val semVerMajor = 1
-val semVerMinor = 4
-val semVerPatch = 1
+val semVerMinor = 5
+val semVerPatch = 0
 val appVersionName = "$semVerMajor.$semVerMinor.$semVerPatch"
 val appVersionCode = semVerMajor * 10000 + semVerMinor * 100 + semVerPatch
 

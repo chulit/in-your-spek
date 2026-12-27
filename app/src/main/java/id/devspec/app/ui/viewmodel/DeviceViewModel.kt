@@ -13,6 +13,7 @@ import id.devspec.app.data.model.BluetoothDeviceEntry
 import id.devspec.app.data.model.CameraDeviceInfo
 import id.devspec.app.data.model.DashboardSnapshot
 import id.devspec.app.data.model.GpsStatusInfo
+import id.devspec.app.data.model.HardwareExtendedDetails
 import id.devspec.app.data.model.HardwareInfo
 import id.devspec.app.data.model.IntegrityReport
 import id.devspec.app.data.model.LanHost
@@ -46,6 +47,9 @@ class DeviceViewModel(private val repository: DeviceRepository) : ViewModel() {
 
     private val _hardware = MutableStateFlow<HardwareInfo?>(null)
     val hardware: StateFlow<HardwareInfo?> = _hardware.asStateFlow()
+
+    private val _hardwareDetails = MutableStateFlow<HardwareExtendedDetails?>(null)
+    val hardwareDetails: StateFlow<HardwareExtendedDetails?> = _hardwareDetails.asStateFlow()
 
     private val _system = MutableStateFlow<SystemInfo?>(null)
     val system: StateFlow<SystemInfo?> = _system.asStateFlow()
@@ -87,6 +91,7 @@ class DeviceViewModel(private val repository: DeviceRepository) : ViewModel() {
     fun refreshStaticInfo() {
         viewModelScope.launch {
             runCatching { repository.getHardwareInfo() }.onSuccess { _hardware.value = it }
+            runCatching { repository.getHardwareExtendedDetails() }.onSuccess { _hardwareDetails.value = it }
             runCatching { repository.getSystemInfo() }.onSuccess { _system.value = it }
             runCatching { repository.getCameras() }.onSuccess { _cameras.value = it }
             runCatching { repository.getSensors() }.onSuccess { list ->

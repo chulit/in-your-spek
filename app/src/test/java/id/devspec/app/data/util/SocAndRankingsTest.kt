@@ -18,6 +18,13 @@ class SocAndRankingsTest {
         assertNotNull(d9400)
         assertEquals("Dimensity 9400", d9400!!.commercialName)
 
+        val d9500s = SocDatabase.lookup("MT6991Z/SCZB (MT6991)")
+        assertNotNull(d9500s)
+        assertEquals("Dimensity 9500s", d9500s!!.commercialName)
+
+        assertEquals("MEDIATEK", BrandInfo.resolveSocVendor("MediaTek", "MT6991Z").badgeText)
+        assertEquals("arm", BrandInfo.resolveGpuVendor("Mali-G925-Immortalis MC11", "MediaTek").badgeText)
+
         assertNull(SocDatabase.lookup("unknown_chip_xyz"))
     }
 

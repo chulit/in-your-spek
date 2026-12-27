@@ -8,6 +8,7 @@ import id.devspec.app.data.datasource.BatteryHistoryDb
 import id.devspec.app.data.datasource.BenchmarkEngine
 import id.devspec.app.data.datasource.CameraDataSource
 import id.devspec.app.data.datasource.CpuAndSystemDataSource
+import id.devspec.app.data.datasource.HardwareDetailsDataSource
 import id.devspec.app.data.datasource.NetworkDataSource
 import id.devspec.app.data.datasource.NetworkMapperDataSource
 import id.devspec.app.data.datasource.SensorDataSource
@@ -25,6 +26,7 @@ import id.devspec.app.data.model.BluetoothDeviceEntry
 import id.devspec.app.data.model.CameraDeviceInfo
 import id.devspec.app.data.model.DashboardSnapshot
 import id.devspec.app.data.model.GpsStatusInfo
+import id.devspec.app.data.model.HardwareExtendedDetails
 import id.devspec.app.data.model.HardwareInfo
 import id.devspec.app.data.model.IntegrityReport
 import id.devspec.app.data.model.LanHost
@@ -49,6 +51,7 @@ class DeviceRepository(context: Context) {
 
     private val appContext = context.applicationContext
     private val cpuAndSystem = CpuAndSystemDataSource(appContext)
+    private val hardwareDetails = HardwareDetailsDataSource(appContext, cpuAndSystem)
     private val battery = BatteryDataSource(appContext)
     private val network = NetworkDataSource(appContext)
     private val camera = CameraDataSource(appContext)
@@ -107,6 +110,10 @@ class DeviceRepository(context: Context) {
 
     suspend fun getHardwareInfo(): HardwareInfo = withContext(Dispatchers.IO) {
         cpuAndSystem.getHardwareInfo()
+    }
+
+    suspend fun getHardwareExtendedDetails(): HardwareExtendedDetails = withContext(Dispatchers.IO) {
+        hardwareDetails.loadDetails()
     }
 
     suspend fun getSystemInfo(): SystemInfo = withContext(Dispatchers.IO) {

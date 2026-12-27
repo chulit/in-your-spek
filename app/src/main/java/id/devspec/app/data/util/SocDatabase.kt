@@ -91,6 +91,14 @@ object SocDatabase {
         ),
         // MediaTek
         SocSpec(
+            matchKeys = listOf("mt6991z", "dimensity 9500s"),
+            commercialName = "Dimensity 9500s",
+            manufacturer = "MediaTek",
+            processNode = "3 nm",
+            gpu = "Mali-G925-Immortalis MC11",
+            cpuLayout = "1+3+4 Cortex-X925/X4/A720"
+        ),
+        SocSpec(
             matchKeys = listOf("mt6991", "dimensity 9400"),
             commercialName = "Dimensity 9400",
             manufacturer = "MediaTek",
