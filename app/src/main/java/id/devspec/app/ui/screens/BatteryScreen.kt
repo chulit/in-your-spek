@@ -9,30 +9,26 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.BatteryChargingFull
-import androidx.compose.material.icons.filled.Bolt
-import androidx.compose.material.icons.filled.HealthAndSafety
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import id.devspec.app.ui.components.AccentPill
-import id.devspec.app.ui.components.BentoCard
-import id.devspec.app.ui.components.BentoInfoPair
-import id.devspec.app.ui.components.DevSpecPalette
-import id.devspec.app.ui.components.HeroGradientCard
-import id.devspec.app.ui.components.MiniStatTile
-import id.devspec.app.ui.components.RingGauge
+import id.devspec.app.ui.components.DataRow
+import id.devspec.app.ui.components.SectionHeader
+import id.devspec.app.ui.components.StateTag
+import id.devspec.app.ui.components.TonalGroup
 import id.devspec.app.ui.viewmodel.DeviceViewModel
 import java.util.Locale
 
@@ -42,107 +38,92 @@ fun BatteryScreen(viewModel: DeviceViewModel) {
 
     if (info == null) {
         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            CircularProgressIndicator(color = DevSpecPalette.Emerald)
+            CircularProgressIndicator()
         }
         return
     }
 
     val bat = info!!
-    val accent = when {
-        bat.temperatureC >= 42f -> DevSpecPalette.Rose
-        bat.level <= 20 || bat.temperatureC >= 38f -> DevSpecPalette.Amber
-        else -> DevSpecPalette.Emerald
+    val barColor = if (bat.temperatureC >= 40f || bat.level <= 20) {
+        MaterialTheme.colorScheme.error
+    } else {
+        MaterialTheme.colorScheme.primary
     }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         item {
-            HeroGradientCard(accentStart = accent, accentEnd = DevSpecPalette.Cyan) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    RingGauge(
-                        progress = bat.level / 100f,
-                        color = accent,
-                        centerText = "${bat.level}%",
-                        size = 104.dp,
-                        strokeWidth = 11.dp
-                    )
-                    Spacer(modifier = Modifier.width(18.dp))
-                    Column(modifier = Modifier.weight(1f)) {
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(16.dp),
+                color = MaterialTheme.colorScheme.surface,
+                tonalElevation = 1.dp
+            ) {
+                Column(modifier = Modifier.padding(16.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
                         Text(
-                            text = "LIVE BATTERY",
-                            style = MaterialTheme.typography.labelSmall,
-                            fontFamily = FontFamily.Monospace,
-                            fontWeight = FontWeight.Bold,
-                            color = accent
-                        )
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Text(
-                            text = bat.status,
-                            style = MaterialTheme.typography.headlineSmall,
-                            fontWeight = FontWeight.ExtraBold,
+                            text = "${bat.level}%",
+                            style = MaterialTheme.typography.displaySmall.copy(fontFeatureSettings = "tnum"),
+                            fontWeight = FontWeight.SemiBold,
                             color = MaterialTheme.colorScheme.onSurface
                         )
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            AccentPill(bat.plugged, DevSpecPalette.Sky)
-                            AccentPill(bat.health, accent)
-                        }
+                        StateTag(
+                            text = bat.status,
+                            containerColor = MaterialTheme.colorScheme.primaryContainer,
+                            contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+                        )
                     }
-                }
-            }
-        }
-
-        item {
-            BentoCard(title = "Electrical Telemetry", icon = Icons.Default.Bolt, accent = DevSpecPalette.Cyan) {
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    MiniStatTile("VOLTAGE", "${bat.voltageMv} mV", DevSpecPalette.Sky, Modifier.weight(1f))
-                    MiniStatTile(
-                        "CURRENT",
-                        bat.currentMa?.let { String.format(Locale.US, "%.0f mA", it) } ?: "N/A",
-                        DevSpecPalette.Cyan,
-                        Modifier.weight(1f)
+                    Spacer(modifier = Modifier.height(10.dp))
+                    LinearProgressIndicator(
+                        progress = { bat.level / 100f },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(8.dp)
+                            .clip(RoundedCornerShape(4.dp)),
+                        color = barColor,
+                        trackColor = MaterialTheme.colorScheme.surfaceVariant
                     )
-                    MiniStatTile(
-                        "POWER",
-                        bat.powerWatts?.let { String.format(Locale.US, "%.2f W", it) } ?: "N/A",
-                        DevSpecPalette.Emerald,
-                        Modifier.weight(1f)
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Text(
+                        text = "${bat.plugged} · ${String.format(Locale.US, "%.1f °C", bat.temperatureC)}",
+                        style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
             }
         }
 
         item {
-            BentoCard(title = "Cell & Health Details", icon = Icons.Default.HealthAndSafety, accent = accent) {
-                BentoInfoPair("Temperature", String.format(Locale.US, "%.1f °C", bat.temperatureC), "Technology", bat.technology)
-                Spacer(modifier = Modifier.height(8.dp))
-                BentoInfoPair(
-                    "Charge Counter",
-                    bat.chargeCounterMah?.let { String.format(Locale.US, "%.0f mAh", it) } ?: "N/A",
-                    "Est. Capacity",
-                    bat.capacityEstimateMah?.let { "$it mAh" } ?: "N/A"
-                )
-                Spacer(modifier = Modifier.height(8.dp))
-                BentoInfoPair(
-                    "Health Status",
+            SectionHeader(title = "Electrical")
+            TonalGroup {
+                DataRow("Voltage", "${bat.voltageMv} mV")
+                DataRow("Current", bat.currentMa?.let { String.format(Locale.US, "%.0f mA", it) } ?: "N/A")
+                DataRow("Power", bat.powerWatts?.let { String.format(Locale.US, "%.2f W", it) } ?: "N/A", showDivider = false)
+            }
+        }
+
+        item {
+            SectionHeader(title = "Cell details")
+            TonalGroup {
+                DataRow(
+                    "Health",
                     bat.health,
-                    "Cycle Count",
-                    bat.cycleCount?.toString() ?: "Restricted / API 34+",
-                    leftColor = accent
+                    valueColor = if (bat.health.equals("Good", true)) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurface
                 )
+                DataRow("Technology", bat.technology)
+                DataRow("Charge counter", bat.chargeCounterMah?.let { String.format(Locale.US, "%.0f mAh", it) } ?: "N/A")
+                DataRow("Estimated capacity", bat.capacityEstimateMah?.let { "$it mAh" } ?: "N/A")
+                DataRow("Cycle count", bat.cycleCount?.toString() ?: "Restricted (Android 14+)", showDivider = false)
             }
         }
 
-        item {
-            BentoCard(title = "Power Source", icon = Icons.Default.BatteryChargingFull, accent = DevSpecPalette.Indigo) {
-                BentoInfoPair("Connection", bat.plugged, "Charging State", bat.status)
-            }
-        }
+        item { Spacer(modifier = Modifier.height(8.dp)) }
     }
 }

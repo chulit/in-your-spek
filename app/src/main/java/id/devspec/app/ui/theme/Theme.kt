@@ -11,33 +11,47 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 
 private val DarkColors = darkColorScheme(
-    primary = Color(0xFF38BDF8),
-    onPrimary = Color(0xFF041C2B),
-    secondary = Color(0xFF818CF8),
-    tertiary = Color(0xFF10B981),
-    background = Color(0xFF0B0F17),
-    onBackground = Color(0xFFF1F5F9),
-    surface = Color(0xFF131926),
-    onSurface = Color(0xFFF1F5F9),
-    surfaceVariant = Color(0xFF1E293B),
-    onSurfaceVariant = Color(0xFF94A3B8),
-    outline = Color(0xFF334155),
-    error = Color(0xFFF43F5E)
+    primary = BrandPrimaryDark,
+    onPrimary = BrandOnPrimaryDark,
+    primaryContainer = BrandPrimaryContainerDark,
+    onPrimaryContainer = BrandOnPrimaryContainerDark,
+    secondary = Color(0xFFB8C4D4),
+    onSecondary = Color(0xFF1F2937),
+    secondaryContainer = Color(0xFF232B36),
+    onSecondaryContainer = Color(0xFFE2E8F0),
+    tertiary = StateGoodDark,
+    background = Color(0xFF111316),
+    onBackground = Color(0xFFE6E9EE),
+    surface = Color(0xFF171A1F),
+    onSurface = Color(0xFFE6E9EE),
+    surfaceVariant = Color(0xFF22272E),
+    onSurfaceVariant = Color(0xFF9AA4B2),
+    outline = Color(0xFF343B45),
+    outlineVariant = Color(0xFF262C34),
+    error = StateBadDark,
+    onError = Color(0xFF3B0A0A)
 )
 
 private val LightColors = lightColorScheme(
-    primary = Color(0xFF0284C7),
-    onPrimary = Color.White,
-    secondary = Color(0xFF6366F1),
-    tertiary = Color(0xFF059669),
-    background = Color(0xFFF4F7FB),
-    onBackground = Color(0xFF0F172A),
+    primary = BrandPrimaryLight,
+    onPrimary = BrandOnPrimaryLight,
+    primaryContainer = BrandPrimaryContainerLight,
+    onPrimaryContainer = BrandOnPrimaryContainerLight,
+    secondary = Color(0xFF4B5563),
+    onSecondary = Color.White,
+    secondaryContainer = Color(0xFFE8EDF3),
+    onSecondaryContainer = Color(0xFF1F2937),
+    tertiary = StateGoodLight,
+    background = Color(0xFFF6F7F9),
+    onBackground = Color(0xFF14171A),
     surface = Color(0xFFFFFFFF),
-    onSurface = Color(0xFF0F172A),
-    surfaceVariant = Color(0xFFE2E8F0),
-    onSurfaceVariant = Color(0xFF475569),
-    outline = Color(0xFFCBD5E1),
-    error = Color(0xFFE11D48)
+    onSurface = Color(0xFF14171A),
+    surfaceVariant = Color(0xFFEBEEF2),
+    onSurfaceVariant = Color(0xFF55606E),
+    outline = Color(0xFFC8CFD8),
+    outlineVariant = Color(0xFFE1E5EB),
+    error = StateBadLight,
+    onError = Color.White
 )
 
 @Composable

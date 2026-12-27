@@ -1,9 +1,6 @@
 package id.devspec.app.ui.navigation
 
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
-import androidx.compose.ui.unit.dp
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.BatteryChargingFull
@@ -31,6 +28,7 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import id.devspec.app.data.util.ThemePreferences
 import id.devspec.app.ui.screens.AppsScreen
 import id.devspec.app.ui.screens.BatteryScreen
 import id.devspec.app.ui.screens.BenchmarksScreen
@@ -43,7 +41,6 @@ import id.devspec.app.ui.screens.SensorsScreen
 import id.devspec.app.ui.screens.SystemScreen
 import id.devspec.app.ui.screens.TestsScreen
 import id.devspec.app.ui.screens.ToolsScreen
-import id.devspec.app.data.util.ThemePreferences
 import id.devspec.app.ui.viewmodel.DeviceViewModel
 
 enum class DevSpecRoute(val route: String, val title: String, val icon: ImageVector? = null) {
@@ -58,7 +55,7 @@ enum class DevSpecRoute(val route: String, val title: String, val icon: ImageVec
     APPS("apps", "Apps"),
     BENCHMARKS("benchmarks", "Benchmarks"),
     TESTS("tests", "Hardware Tests"),
-    TOOLS("tools", "Pro Tools")
+    TOOLS("tools", "Tools")
 }
 
 private val bottomTabs = listOf(
@@ -82,22 +79,15 @@ fun DevSpecNavHost(
     val isTopLevel = currentScreen in bottomTabs
 
     Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             TopAppBar(
                 title = {
-                    Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-                        Text(
-                            text = if (currentScreen == DevSpecRoute.DASHBOARD) "DevSpec" else currentScreen.title,
-                            fontWeight = FontWeight.ExtraBold
-                        )
-                        if (currentScreen == DevSpecRoute.DASHBOARD) {
-                            androidx.compose.foundation.layout.Spacer(modifier = Modifier.width(8.dp))
-                            id.devspec.app.ui.components.AccentPill(
-                                text = "v${id.devspec.app.BuildConfig.VERSION_NAME}",
-                                color = id.devspec.app.ui.components.DevSpecPalette.Cyan
-                            )
-                        }
-                    }
+                    Text(
+                        text = if (currentScreen == DevSpecRoute.DASHBOARD) "DevSpec" else currentScreen.title,
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.SemiBold
+                    )
                 },
                 navigationIcon = {
                     if (!isTopLevel) {
