@@ -86,13 +86,14 @@ class DeviceViewModel(private val repository: DeviceRepository) : ViewModel() {
 
     fun refreshStaticInfo() {
         viewModelScope.launch {
-            _hardware.value = repository.getHardwareInfo()
-            _system.value = repository.getSystemInfo()
-            _cameras.value = repository.getCameras()
-            val list = repository.getSensors()
-            _sensors.value = list
-            if (_selectedSensorType.value == null && list.isNotEmpty()) {
-                selectSensor(list.first().type)
+            runCatching { repository.getHardwareInfo() }.onSuccess { _hardware.value = it }
+            runCatching { repository.getSystemInfo() }.onSuccess { _system.value = it }
+            runCatching { repository.getCameras() }.onSuccess { _cameras.value = it }
+            runCatching { repository.getSensors() }.onSuccess { list ->
+                _sensors.value = list
+                if (_selectedSensorType.value == null && list.isNotEmpty()) {
+                    selectSensor(list.first().type)
+                }
             }
         }
     }

@@ -3,12 +3,13 @@ package id.devspec.app.data.datasource
 import android.app.ActivityManager
 import android.content.Context
 import android.content.pm.PackageManager
+import android.hardware.display.DisplayManager
 import android.os.Build
 import android.os.Environment
 import android.os.StatFs
 import android.os.SystemClock
 import android.util.DisplayMetrics
-import android.view.WindowManager
+import android.view.Display
 import id.devspec.app.data.model.CpuCoreInfo
 import id.devspec.app.data.model.HardwareInfo
 import id.devspec.app.data.model.SystemInfo
@@ -99,16 +100,19 @@ class CpuAndSystemDataSource(private val context: Context) {
             "Restricted by OS"
         }
 
-        val wm = context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
         val dm = DisplayMetrics()
-        val (widthPx, heightPx, refreshHz) = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            val bounds = wm.currentWindowMetrics.bounds
-            val hz = context.display?.refreshRate ?: 60f
-            dm.setTo(context.resources.displayMetrics)
-            Triple(bounds.width(), bounds.height(), hz)
+        val displayManager = context.getSystemService(Context.DISPLAY_SERVICE) as? DisplayManager
+        val defaultDisplay = runCatching {
+            displayManager?.getDisplay(Display.DEFAULT_DISPLAY)
+        }.getOrNull()
+
+        val (widthPx, heightPx, refreshHz) = if (defaultDisplay != null) {
+            runCatching { defaultDisplay.getRealMetrics(dm) }
+                .onFailure { dm.setTo(context.resources.displayMetrics) }
+            Triple(dm.widthPixels, dm.heightPixels, defaultDisplay.refreshRate)
         } else {
-            wm.defaultDisplay.getRealMetrics(dm)
-            Triple(dm.widthPixels, dm.heightPixels, wm.defaultDisplay.refreshRate)
+            dm.setTo(context.resources.displayMetrics)
+            Triple(dm.widthPixels, dm.heightPixels, 60f)
         }
 
         val xInches = if (dm.xdpi > 0f) widthPx / dm.xdpi else 0f
