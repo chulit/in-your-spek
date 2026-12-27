@@ -38,6 +38,12 @@ Native Android hardware & system diagnostics app built with **Kotlin** and **Jet
 - **Wi-Fi Scan:** Nearby access points with RSSI and frequency.
 - **Bluetooth Paired Devices:** Bonded Classic/BLE/Dual devices list.
 - **GPS Tools:** GPS/network provider status, latitude, longitude, and accuracy.
+- **Network Mapper (LAN):** Discovers reachable hosts and open port hints on the local IPv4 subnet.
+- **Usage Stats (Last 24h):** Foreground screen time per app via `UsageStatsManager` (`PACKAGE_USAGE_STATS`).
+- **Task Manager & Memory:** App heap, system RAM pressure, low-memory state, and visible processes.
+- **Shizuku Detection & Play Integrity Readiness:** Detects Shizuku installation and clearly notes backend requirement for Play Integrity attestation.
+- **Curated Offline SoC Database:** Maps raw platform IDs (Snapdragon, Dimensity, Tensor, Exynos) to commercial names, process nodes, GPUs, and core layouts.
+- **GPU Benchmark & Reference Rankings:** Offscreen OpenGL ES 2.0 shader benchmark + offline reference tier comparison.
 - **Appearance Settings:** Persistent **Dark Mode** and Material You **Dynamic Color** toggles (in **More → Appearance**).
 - **GitHub Actions CI:** Automatic unit test + debug APK build workflow (`.github/workflows/android.yml`) uploading `devspec-debug-apk` artifacts.
 
@@ -50,6 +56,12 @@ Native Android hardware & system diagnostics app built with **Kotlin** and **Jet
 ## Build & Test
 ```bash
 gradle testDebugUnitTest assembleDebug --no-daemon
+```
+
+Signed release build (via environment variables — never commit keystores to git):
+```bash
+KEYSTORE_PATH=/path/to/release.jks KEYSTORE_PASSWORD=... KEY_ALIAS=... KEY_PASSWORD=... \
+  gradle assembleRelease --no-daemon
 ```
 
 Install the generated debug APK onto a connected device or emulator:

@@ -52,6 +52,12 @@ fun ToolsScreen(viewModel: DeviceViewModel) {
     val integrity by viewModel.integrityReport.collectAsStateWithLifecycle()
     val bluetoothDevices by viewModel.bluetoothDevices.collectAsStateWithLifecycle()
     val gpsStatus by viewModel.gpsStatus.collectAsStateWithLifecycle()
+    val lanHosts by viewModel.lanHosts.collectAsStateWithLifecycle()
+    val lanScanning by viewModel.lanScanning.collectAsStateWithLifecycle()
+    val usageAccessGranted by viewModel.usageAccessGranted.collectAsStateWithLifecycle()
+    val usageStats by viewModel.usageStats.collectAsStateWithLifecycle()
+    val taskSnapshot by viewModel.taskSnapshot.collectAsStateWithLifecycle()
+    val shizukuStatus by viewModel.shizukuStatus.collectAsStateWithLifecycle()
 
     var monitorActive by remember { mutableStateOf(FloatingMonitorService.isRunning) }
     var locationGranted by remember {
@@ -96,6 +102,7 @@ fun ToolsScreen(viewModel: DeviceViewModel) {
 
     LaunchedEffect(Unit) {
         viewModel.refreshToolsData(isScreenOn = true)
+        viewModel.refreshStage5Tools()
     }
 
     LazyColumn(
@@ -341,6 +348,125 @@ fun ToolsScreen(viewModel: DeviceViewModel) {
                         showDivider = false
                     )
                 }
+            }
+        }
+
+        item {
+            SectionCard(title = "Network Mapper (LAN)", trailing = "${lanHosts.size} hosts") {
+                Button(
+                    onClick = { viewModel.scanLanSubnet() },
+                    enabled = !lanScanning,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(if (lanScanning) "Scanning local subnet..." else "Scan Local Network")
+                }
+                Spacer(modifier = Modifier.height(8.dp))
+                if (lanHosts.isEmpty()) {
+                    Text(
+                        text = "Tap to probe reachable devices on the current IPv4 subnet (1–64).",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                } else {
+                    lanHosts.forEachIndexed { idx, host ->
+                        val suffix = if (host.openPortHint != null) " • port ${host.openPortHint}" else ""
+                        SpecRow(
+                            label = host.ipAddress,
+                            value = "${host.hostname}$suffix",
+                            valueColor = if (host.isSelf) DevSpecTertiary else MaterialTheme.colorScheme.onSurface,
+                            showDivider = idx < lanHosts.lastIndex
+                        )
+                    }
+                }
+            }
+        }
+
+        item {
+            SectionCard(title = "Usage Stats (Last 24h)") {
+                if (!usageAccessGranted) {
+                    Text(
+                        text = "Usage Access is required to read foreground screen time per app.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Button(
+                        onClick = {
+                            context.startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS))
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("Open Usage Access Settings")
+                    }
+                } else if (usageStats.isEmpty()) {
+                    Text(
+                        text = "No usage data recorded yet.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                } else {
+                    usageStats.forEachIndexed { idx, entry ->
+                        SpecRow(
+                            label = entry.appLabel,
+                            value = DeviceFormatters.formatDuration(entry.foregroundTimeMs),
+                            showDivider = idx < usageStats.lastIndex
+                        )
+                    }
+                }
+            }
+        }
+
+        item {
+            SectionCard(title = "Task Manager & Memory") {
+                val tm = taskSnapshot
+                if (tm != null) {
+                    SpecRow(
+                        "App Heap",
+                        String.format(Locale.US, "%.1f / %.1f MB", tm.appHeapUsedMb, tm.appHeapMaxMb)
+                    )
+                    SpecRow(
+                        "System RAM Free",
+                        "${DeviceFormatters.formatBytes(tm.systemAvailableBytes)} / ${DeviceFormatters.formatBytes(tm.systemTotalBytes)}"
+                    )
+                    SpecRow(
+                        "Low Memory State",
+                        if (tm.isLowMemory) "Yes" else "No",
+                        valueColor = if (tm.isLowMemory) DevSpecError else DevSpecTertiary
+                    )
+                    SpecRow(
+                        "Visible Processes",
+                        "${tm.runningProcesses.size} (Android restricts others without root/Shizuku)",
+                        showDivider = false
+                    )
+                }
+            }
+        }
+
+        item {
+            SectionCard(title = "Shizuku & Play Integrity") {
+                val sz = shizukuStatus
+                SpecRow(
+                    "Shizuku",
+                    if (sz?.isInstalled == true) "Installed (${sz.versionName ?: "?"})" else "Not Installed",
+                    valueColor = if (sz?.isInstalled == true) DevSpecTertiary else MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Text(
+                    text = sz?.note ?: "Checking...",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                SpecRow(
+                    "Play Integrity API",
+                    "Backend Required",
+                    valueColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                    showDivider = false
+                )
+                Text(
+                    text = "Local integrity checks are active above. Official Google Play Integrity attestation requires a linked Google Cloud project and server-side token verification.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
         }
 

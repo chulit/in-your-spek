@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import id.devspec.app.data.model.AppItem
+import id.devspec.app.data.model.AppUsageEntry
 import id.devspec.app.data.model.BatteryInfo
 import id.devspec.app.data.model.BatteryMonitorSummary
 import id.devspec.app.data.model.BenchmarkResult
@@ -14,9 +15,12 @@ import id.devspec.app.data.model.DashboardSnapshot
 import id.devspec.app.data.model.GpsStatusInfo
 import id.devspec.app.data.model.HardwareInfo
 import id.devspec.app.data.model.IntegrityReport
+import id.devspec.app.data.model.LanHost
 import id.devspec.app.data.model.NetworkInfo
+import id.devspec.app.data.model.ProcessMemorySnapshot
 import id.devspec.app.data.model.SensorItem
 import id.devspec.app.data.model.SensorLiveReading
+import id.devspec.app.data.model.ShizukuStatus
 import id.devspec.app.data.model.SystemInfo
 import id.devspec.app.data.model.UsbDeviceEntry
 import id.devspec.app.data.model.WifiScanEntry
@@ -161,6 +165,10 @@ class DeviceViewModel(private val repository: DeviceRepository) : ViewModel() {
                             totalDurationMs = (System.nanoTime() - start) / 1_000_000L
                         )
                     }
+                    BenchmarkStage.GPU -> prev.copy(
+                        gpuScore = repository.runGpuBenchmarkOnly(),
+                        totalDurationMs = (System.nanoTime() - start) / 1_000_000L
+                    )
                     else -> prev
                 }
             }.onSuccess { updated ->
@@ -225,6 +233,45 @@ class DeviceViewModel(private val repository: DeviceRepository) : ViewModel() {
         viewModelScope.launch {
             repository.clearBatteryHistory()
             _batteryMonitorSummary.value = repository.getBatteryMonitorSummary()
+        }
+    }
+
+    private val _lanHosts = MutableStateFlow<List<LanHost>>(emptyList())
+    val lanHosts: StateFlow<List<LanHost>> = _lanHosts.asStateFlow()
+
+    private val _lanScanning = MutableStateFlow(false)
+    val lanScanning: StateFlow<Boolean> = _lanScanning.asStateFlow()
+
+    private val _usageAccessGranted = MutableStateFlow(false)
+    val usageAccessGranted: StateFlow<Boolean> = _usageAccessGranted.asStateFlow()
+
+    private val _usageStats = MutableStateFlow<List<AppUsageEntry>>(emptyList())
+    val usageStats: StateFlow<List<AppUsageEntry>> = _usageStats.asStateFlow()
+
+    private val _taskSnapshot = MutableStateFlow<ProcessMemorySnapshot?>(null)
+    val taskSnapshot: StateFlow<ProcessMemorySnapshot?> = _taskSnapshot.asStateFlow()
+
+    private val _shizukuStatus = MutableStateFlow<ShizukuStatus?>(null)
+    val shizukuStatus: StateFlow<ShizukuStatus?> = _shizukuStatus.asStateFlow()
+
+    fun refreshStage5Tools() {
+        viewModelScope.launch {
+            val granted = repository.hasUsageAccess()
+            _usageAccessGranted.value = granted
+            if (granted) {
+                _usageStats.value = repository.getTopUsageLast24h()
+            }
+            _taskSnapshot.value = repository.getTaskManagerSnapshot()
+            _shizukuStatus.value = repository.getShizukuStatus()
+        }
+    }
+
+    fun scanLanSubnet() {
+        if (_lanScanning.value) return
+        viewModelScope.launch {
+            _lanScanning.value = true
+            _lanHosts.value = repository.scanLanHosts()
+            _lanScanning.value = false
         }
     }
 

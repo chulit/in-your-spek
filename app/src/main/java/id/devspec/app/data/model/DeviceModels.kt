@@ -149,7 +149,8 @@ data class BenchmarkResult(
     val memoryScoreMbPerSec: Int,
     val storageWriteMbPerSec: Float,
     val storageReadMbPerSec: Float,
-    val totalDurationMs: Long
+    val totalDurationMs: Long,
+    val gpuScore: Int = 0
 )
 
 enum class BenchmarkStage {
@@ -158,6 +159,7 @@ enum class BenchmarkStage {
     CPU_MULTI,
     MEMORY,
     STORAGE,
+    GPU,
     DONE,
     ERROR
 }

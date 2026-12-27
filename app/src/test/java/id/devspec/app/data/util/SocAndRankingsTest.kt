@@ -1,0 +1,30 @@
+package id.devspec.app.data.util
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Test
+
+class SocAndRankingsTest {
+
+    @Test
+    fun socDatabase_matchesSnapdragonAndMediaTek() {
+        val sd = SocDatabase.lookup("SM8650-AB", "pineapple")
+        assertNotNull(sd)
+        assertEquals("Snapdragon 8 Gen 3", sd!!.commercialName)
+        assertEquals("Adreno 750", sd.gpu)
+
+        val d9400 = SocDatabase.lookup("MT6991")
+        assertNotNull(d9400)
+        assertEquals("Dimensity 9400", d9400!!.commercialName)
+
+        assertNull(SocDatabase.lookup("unknown_chip_xyz"))
+    }
+
+    @Test
+    fun benchmarkRankings_classifiesExpectedTiers() {
+        assertEquals("Top 5% — Flagship Tier", BenchmarkRankings.classifyCpuTier(6400))
+        assertEquals("Top 35% — Upper Mid-Range Tier", BenchmarkRankings.classifyCpuTier(3500))
+        assertEquals("Entry-Level Tier", BenchmarkRankings.classifyCpuTier(900))
+    }
+}

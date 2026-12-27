@@ -13,8 +13,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import id.devspec.app.data.util.DeviceFormatters
+import id.devspec.app.data.util.SocDatabase
 import id.devspec.app.ui.components.SectionCard
 import id.devspec.app.ui.components.SpecRow
+import id.devspec.app.ui.theme.DevSpecTertiary
 import id.devspec.app.ui.viewmodel.DeviceViewModel
 import java.util.Locale
 
@@ -30,6 +32,7 @@ fun HardwareScreen(viewModel: DeviceViewModel) {
     }
 
     val hw = info!!
+    val socSpec = SocDatabase.lookup(hw.socName, hw.hardwareBoard)
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(16.dp),
@@ -37,8 +40,14 @@ fun HardwareScreen(viewModel: DeviceViewModel) {
     ) {
         item {
             SectionCard(title = "Processor / SoC") {
-                SpecRow("SoC", hw.socName)
-                SpecRow("Manufacturer", hw.socManufacturer)
+                SpecRow("SoC", socSpec?.commercialName ?: hw.socName, if (socSpec != null) DevSpecTertiary else androidx.compose.material3.MaterialTheme.colorScheme.onSurface)
+                if (socSpec != null) {
+                    SpecRow("Raw Platform", hw.socName)
+                    SpecRow("Process Node", socSpec.processNode)
+                    SpecRow("GPU (Database)", socSpec.gpu)
+                    SpecRow("Core Layout", socSpec.cpuLayout)
+                }
+                SpecRow("Manufacturer", socSpec?.manufacturer ?: hw.socManufacturer)
                 SpecRow("Board / Hardware", hw.hardwareBoard)
                 SpecRow("Cores", "${hw.cpuCoreCount}")
                 SpecRow("Architecture", hw.cpuArchitecture)

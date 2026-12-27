@@ -38,6 +38,9 @@ class BenchmarkEngine(private val context: Context) {
         onStage(BenchmarkStage.STORAGE)
         val (writeMbPerSec, readMbPerSec) = withContext(Dispatchers.IO) { runStorageBenchmark() }
 
+        onStage(BenchmarkStage.GPU)
+        val gpuScore = withContext(Dispatchers.Default) { GpuBenchmarkEngine.runOffscreenShaderScore() }
+
         val totalDurationMs = (System.nanoTime() - totalStart) / 1_000_000L
         onStage(BenchmarkStage.DONE)
 
@@ -47,8 +50,13 @@ class BenchmarkEngine(private val context: Context) {
             memoryScoreMbPerSec = memMbPerSec,
             storageWriteMbPerSec = writeMbPerSec,
             storageReadMbPerSec = readMbPerSec,
-            totalDurationMs = totalDurationMs
+            totalDurationMs = totalDurationMs,
+            gpuScore = gpuScore
         )
+    }
+
+    suspend fun runGpuOnly(): Int = withContext(Dispatchers.Default) {
+        GpuBenchmarkEngine.runOffscreenShaderScore()
     }
 
     suspend fun runCpuSingleOnly(): Int = withContext(Dispatchers.Default) {
