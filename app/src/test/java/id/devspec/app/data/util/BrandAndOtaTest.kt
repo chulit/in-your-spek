@@ -32,4 +32,12 @@ class BrandAndOtaTest {
         assertEquals("DevSpec-v1.4.0-arm64-v8a.apk", OtaUpdater.sanitizeFileName("DevSpec-v1.4.0-arm64-v8a.apk"))
         assertEquals("bad_name_file.apk", OtaUpdater.sanitizeFileName("bad/name file"))
     }
+
+    @Test
+    fun deviceNameResolver_filtersPlaceholderValues() {
+        org.junit.Assert.assertTrue(DeviceNameResolver.isUsefulName("POCO X8 Pro Max"))
+        org.junit.Assert.assertFalse(DeviceNameResolver.isUsefulName(""))
+        org.junit.Assert.assertFalse(DeviceNameResolver.isUsefulName("unknown"))
+        org.junit.Assert.assertFalse(DeviceNameResolver.isUsefulName("N/A"))
+    }
 }

@@ -38,6 +38,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import id.devspec.app.data.util.BrandInfo
 import id.devspec.app.data.util.DeviceFormatters
+import id.devspec.app.data.util.DeviceNameResolver
 import id.devspec.app.data.util.DeviceReportBuilder
 import id.devspec.app.data.util.SocDatabase
 import id.devspec.app.ui.components.MetricBar
@@ -65,11 +66,12 @@ fun DashboardScreen(viewModel: DeviceViewModel) {
     }
 
     val data = snapshot!!
-    val brandStyle = remember {
+    val brandStyle = remember(context) {
+        val marketModel = DeviceNameResolver.resolveMarketName(context)
         BrandInfo.resolve(
             brand = Build.BRAND.orEmpty(),
             manufacturer = Build.MANUFACTURER.orEmpty(),
-            model = Build.MODEL.orEmpty()
+            model = marketModel
         )
     }
     val socCommercialName = remember(data.socName, hw?.hardwareBoard) {
@@ -120,7 +122,7 @@ fun DashboardScreen(viewModel: DeviceViewModel) {
                             text = brandStyle.displayTitle,
                             style = MaterialTheme.typography.headlineSmall,
                             fontWeight = FontWeight.Bold,
-                            color = DevSpecTertiary
+                            color = MaterialTheme.colorScheme.tertiary
                         )
                         Spacer(modifier = Modifier.height(2.dp))
                         Text(
