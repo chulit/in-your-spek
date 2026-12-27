@@ -1,0 +1,142 @@
+package id.devspec.app.ui.navigation
+
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.BatteryChargingFull
+import androidx.compose.material.icons.filled.Dashboard
+import androidx.compose.material.icons.filled.GridView
+import androidx.compose.material.icons.filled.Memory
+import androidx.compose.material.icons.filled.PhoneAndroid
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.font.FontWeight
+import androidx.navigation.NavGraph.Companion.findStartDestination
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
+import androidx.navigation.compose.rememberNavController
+import id.devspec.app.ui.screens.AppsScreen
+import id.devspec.app.ui.screens.BatteryScreen
+import id.devspec.app.ui.screens.BenchmarksScreen
+import id.devspec.app.ui.screens.CameraScreen
+import id.devspec.app.ui.screens.DashboardScreen
+import id.devspec.app.ui.screens.HardwareScreen
+import id.devspec.app.ui.screens.MoreMenuScreen
+import id.devspec.app.ui.screens.NetworkScreen
+import id.devspec.app.ui.screens.SensorsScreen
+import id.devspec.app.ui.screens.SystemScreen
+import id.devspec.app.ui.screens.TestsScreen
+import id.devspec.app.ui.viewmodel.DeviceViewModel
+
+enum class DevSpecRoute(val route: String, val title: String, val icon: ImageVector? = null) {
+    DASHBOARD("dashboard", "Dashboard", Icons.Default.Dashboard),
+    HARDWARE("hardware", "Hardware", Icons.Default.Memory),
+    SYSTEM("system", "System", Icons.Default.PhoneAndroid),
+    BATTERY("battery", "Battery", Icons.Default.BatteryChargingFull),
+    MORE("more", "More", Icons.Default.GridView),
+    NETWORK("network", "Network"),
+    CAMERA("camera", "Camera"),
+    SENSORS("sensors", "Sensors"),
+    APPS("apps", "Apps"),
+    BENCHMARKS("benchmarks", "Benchmarks"),
+    TESTS("tests", "Hardware Tests")
+}
+
+private val bottomTabs = listOf(
+    DevSpecRoute.DASHBOARD,
+    DevSpecRoute.HARDWARE,
+    DevSpecRoute.SYSTEM,
+    DevSpecRoute.BATTERY,
+    DevSpecRoute.MORE
+)
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun DevSpecNavHost(viewModel: DeviceViewModel) {
+    val navController = rememberNavController()
+    val backStackEntry by navController.currentBackStackEntryAsState()
+    val currentRoute = backStackEntry?.destination?.route ?: DevSpecRoute.DASHBOARD.route
+    val currentScreen = DevSpecRoute.entries.firstOrNull { it.route == currentRoute } ?: DevSpecRoute.DASHBOARD
+    val isTopLevel = currentScreen in bottomTabs
+
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = {
+                    Text(
+                        text = if (currentScreen == DevSpecRoute.DASHBOARD) "DevSpec" else currentScreen.title,
+                        fontWeight = FontWeight.Bold
+                    )
+                },
+                navigationIcon = {
+                    if (!isTopLevel) {
+                        IconButton(onClick = { navController.popBackStack() }) {
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                        }
+                    }
+                },
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = MaterialTheme.colorScheme.background,
+                    titleContentColor = MaterialTheme.colorScheme.onBackground
+                )
+            )
+        },
+        bottomBar = {
+            if (isTopLevel) {
+                NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
+                    bottomTabs.forEach { tab ->
+                        NavigationBarItem(
+                            selected = currentRoute == tab.route,
+                            onClick = {
+                                navController.navigate(tab.route) {
+                                    popUpTo(navController.graph.findStartDestination().id) {
+                                        saveState = true
+                                    }
+                                    launchSingleTop = true
+                                    restoreState = true
+                                }
+                            },
+                            icon = {
+                                tab.icon?.let { Icon(it, contentDescription = tab.title) }
+                            },
+                            label = { Text(tab.title, maxLines = 1) }
+                        )
+                    }
+                }
+            }
+        }
+    ) { innerPadding ->
+        NavHost(
+            navController = navController,
+            startDestination = DevSpecRoute.DASHBOARD.route,
+            modifier = Modifier.padding(innerPadding)
+        ) {
+            composable(DevSpecRoute.DASHBOARD.route) { DashboardScreen(viewModel) }
+            composable(DevSpecRoute.HARDWARE.route) { HardwareScreen(viewModel) }
+            composable(DevSpecRoute.SYSTEM.route) { SystemScreen(viewModel) }
+            composable(DevSpecRoute.BATTERY.route) { BatteryScreen(viewModel) }
+            composable(DevSpecRoute.MORE.route) {
+                MoreMenuScreen(onNavigate = { route -> navController.navigate(route.route) })
+            }
+            composable(DevSpecRoute.NETWORK.route) { NetworkScreen(viewModel) }
+            composable(DevSpecRoute.CAMERA.route) { CameraScreen(viewModel) }
+            composable(DevSpecRoute.SENSORS.route) { SensorsScreen(viewModel) }
+            composable(DevSpecRoute.APPS.route) { AppsScreen(viewModel) }
+            composable(DevSpecRoute.BENCHMARKS.route) { BenchmarksScreen(viewModel) }
+            composable(DevSpecRoute.TESTS.route) { TestsScreen() }
+        }
+    }
+}

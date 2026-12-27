@@ -1,0 +1,163 @@
+package id.devspec.app.data.model
+
+data class CpuCoreInfo(
+    val index: Int,
+    val currentMhz: Int?,
+    val minMhz: Int?,
+    val maxMhz: Int?
+)
+
+data class DashboardSnapshot(
+    val deviceName: String,
+    val socName: String,
+    val androidVersion: String,
+    val cpuCores: List<CpuCoreInfo>,
+    val ramUsedBytes: Long,
+    val ramTotalBytes: Long,
+    val storageUsedBytes: Long,
+    val storageTotalBytes: Long,
+    val batteryLevel: Int,
+    val batteryTempC: Float,
+    val batteryStatus: String,
+    val batteryPowerWatts: Float?,
+    val uptimeMs: Long,
+    val deepSleepMs: Long,
+    val deepSleepPercent: Float
+)
+
+data class HardwareInfo(
+    val socName: String,
+    val socManufacturer: String,
+    val hardwareBoard: String,
+    val cpuAbis: List<String>,
+    val cpuCoreCount: Int,
+    val cpuArchitecture: String,
+    val cpuFrequencyRange: String,
+    val ramTotalBytes: Long,
+    val ramAvailableBytes: Long,
+    val storageTotalBytes: Long,
+    val storageAvailableBytes: Long,
+    val displayResolution: String,
+    val displayDensityDpi: Int,
+    val displayRefreshRateHz: Float,
+    val displaySizeInches: Float,
+    val glInfo: String,
+    val hasNfc: Boolean,
+    val hasBluetooth: Boolean,
+    val hasFingerprint: Boolean,
+    val hasIrBlaster: Boolean
+)
+
+data class SystemInfo(
+    val brand: String,
+    val manufacturer: String,
+    val model: String,
+    val deviceCodename: String,
+    val product: String,
+    val androidVersion: String,
+    val sdkInt: Int,
+    val securityPatch: String,
+    val buildId: String,
+    val buildType: String,
+    val fingerprint: String,
+    val bootloader: String,
+    val radioVersion: String,
+    val kernelVersion: String,
+    val javaVmVersion: String,
+    val rootDetected: Boolean,
+    val rootReason: String,
+    val isEmulator: Boolean,
+    val locale: String,
+    val timeZone: String,
+    val uptimeMs: Long,
+    val deepSleepMs: Long
+)
+
+data class BatteryInfo(
+    val level: Int,
+    val status: String,
+    val health: String,
+    val plugged: String,
+    val technology: String,
+    val temperatureC: Float,
+    val voltageMv: Int,
+    val currentMa: Float?,
+    val powerWatts: Float?,
+    val chargeCounterMah: Float?,
+    val cycleCount: Int?,
+    val capacityEstimateMah: Int?
+)
+
+data class NetworkInfo(
+    val isConnected: Boolean,
+    val transportType: String,
+    val ipv4Addresses: List<String>,
+    val ipv6Addresses: List<String>,
+    val wifiSsid: String?,
+    val wifiRssiDbm: Int?,
+    val wifiLinkSpeedMbps: Int?,
+    val wifiFrequencyMhz: Int?,
+    val operatorName: String?,
+    val countryIso: String?,
+    val isRoaming: Boolean,
+    val isMetered: Boolean
+)
+
+data class CameraDeviceInfo(
+    val id: String,
+    val facing: String,
+    val megapixels: Float?,
+    val pixelArraySize: String,
+    val apertures: List<Float>,
+    val focalLengthsMm: List<Float>,
+    val isoRange: String?,
+    val supportsRaw: Boolean,
+    val hasFlash: Boolean,
+    val hardwareLevel: String
+)
+
+data class SensorItem(
+    val name: String,
+    val vendor: String,
+    val type: Int,
+    val typeName: String,
+    val powerMa: Float,
+    val resolution: Float,
+    val maxRange: Float
+)
+
+data class SensorLiveReading(
+    val sensorName: String,
+    val type: Int,
+    val values: List<Float>,
+    val timestampMs: Long
+)
+
+data class AppItem(
+    val label: String,
+    val packageName: String,
+    val versionName: String,
+    val versionCode: Long,
+    val targetSdk: Int,
+    val isSystemApp: Boolean,
+    val requestedPermissions: List<String>
+)
+
+data class BenchmarkResult(
+    val cpuSingleScore: Int,
+    val cpuMultiScore: Int,
+    val memoryScoreMbPerSec: Int,
+    val storageWriteMbPerSec: Float,
+    val storageReadMbPerSec: Float,
+    val totalDurationMs: Long
+)
+
+enum class BenchmarkStage {
+    IDLE,
+    CPU_SINGLE,
+    CPU_MULTI,
+    MEMORY,
+    STORAGE,
+    DONE,
+    ERROR
+}
