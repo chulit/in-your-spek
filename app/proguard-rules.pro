@@ -7,5 +7,5 @@
 
 # Keep data models if inspected via reflection
 -keep class id.devspec.app.data.model.** { *; }
--keep class id.devspec.app.widget.DevSpecWidgetProvider { *; }
+-keep class id.devspec.app.widget.** { *; }
 -keep class id.devspec.app.service.FloatingMonitorService { *; }

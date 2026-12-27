@@ -471,9 +471,9 @@ fun ToolsScreen(viewModel: DeviceViewModel) {
         }
 
         item {
-            SectionCard(title = "Home Screen Widget") {
+            SectionCard(title = "Home Screen Widgets (4 Sizes)") {
                 Text(
-                    text = "Long-press your home screen → Widgets → DevSpec to pin live battery, RAM, and storage stats.",
+                    text = "Long-press your home screen → Widgets → DevSpec to choose from 4 dark-glass widgets: Compact (2×1), Bar (4×1), Card (2×2), and Dashboard (4×2). Tap ↻ on the widget to refresh instantly.",
                     style = MaterialTheme.typography.bodySmall,
                     fontFamily = FontFamily.Default,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
