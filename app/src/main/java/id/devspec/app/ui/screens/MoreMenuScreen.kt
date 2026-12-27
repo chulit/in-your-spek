@@ -52,6 +52,9 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import id.devspec.app.BuildConfig
 import id.devspec.app.data.util.AppUpdateInfo
+import id.devspec.app.data.util.DeviceFormatters
+import id.devspec.app.data.util.DownloadProgress
+import id.devspec.app.data.util.OtaUpdater
 import id.devspec.app.data.util.ThemePreferences
 import id.devspec.app.data.util.UpdateChecker
 import id.devspec.app.ui.components.SectionCard
@@ -62,6 +65,8 @@ import id.devspec.app.ui.theme.DevSpecTertiary
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.File
+import java.util.Locale
 
 private data class MenuEntry(
     val route: DevSpecRoute,
@@ -92,6 +97,11 @@ fun MoreMenuScreen(
     var checkingUpdate by remember { mutableStateOf(false) }
     var updateInfo by remember { mutableStateOf<AppUpdateInfo?>(null) }
     var updateError by remember { mutableStateOf<String?>(null) }
+
+    var downloadingOta by remember { mutableStateOf(false) }
+    var downloadProgress by remember { mutableStateOf<DownloadProgress?>(null) }
+    var downloadedApk by remember { mutableStateOf<File?>(null) }
+    var otaStatusMessage by remember { mutableStateOf<String?>(null) }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -142,7 +152,7 @@ fun MoreMenuScreen(
 
         item {
             Spacer(modifier = Modifier.height(4.dp))
-            SectionCard(title = "App Updates", trailing = "v${BuildConfig.VERSION_NAME}") {
+            SectionCard(title = "OTA App Updates", trailing = "v${BuildConfig.VERSION_NAME}") {
                 val info = updateInfo
                 if (checkingUpdate) {
                     LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
@@ -165,10 +175,11 @@ fun MoreMenuScreen(
                         valueColor = if (info.isUpdateAvailable) DevSpecTertiary else MaterialTheme.colorScheme.onSurfaceVariant,
                         showDivider = info.isUpdateAvailable
                     )
+
                     if (info.isUpdateAvailable) {
                         if (info.matchedAbi != null) {
                             Text(
-                                text = "Matched ABI: ${info.matchedAbi}",
+                                text = "Target ABI: ${info.matchedAbi}",
                                 style = MaterialTheme.typography.labelSmall,
                                 fontFamily = FontFamily.Monospace,
                                 color = MaterialTheme.colorScheme.primary
@@ -182,37 +193,122 @@ fun MoreMenuScreen(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
+
+                        if (downloadingOta) {
+                            Spacer(modifier = Modifier.height(10.dp))
+                            val prog = downloadProgress
+                            if (prog != null && prog.fraction >= 0f) {
+                                LinearProgressIndicator(
+                                    progress = { prog.fraction },
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                                Spacer(modifier = Modifier.height(4.dp))
+                                Text(
+                                    text = String.format(
+                                        Locale.US,
+                                        "Downloading... %d%% (%s / %s)",
+                                        (prog.fraction * 100f).toInt(),
+                                        DeviceFormatters.formatBytes(prog.downloadedBytes),
+                                        DeviceFormatters.formatBytes(prog.totalBytes)
+                                    ),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontFamily = FontFamily.Monospace,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                            } else {
+                                LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                                Spacer(modifier = Modifier.height(4.dp))
+                                Text(
+                                    text = "Downloading update...",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                            }
+                        }
+
+                        otaStatusMessage?.let { msg ->
+                            Spacer(modifier = Modifier.height(6.dp))
+                            Text(
+                                text = msg,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = DevSpecTertiary
+                            )
+                        }
+
                         Spacer(modifier = Modifier.height(10.dp))
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
+                        val apkUrl = info.apkDownloadUrl
+                        val readyApk = downloadedApk
+                        if (readyApk != null && readyApk.exists()) {
                             Button(
                                 onClick = {
-                                    val targetUrl = info.apkDownloadUrl ?: info.releasePageUrl
-                                    runCatching {
-                                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(targetUrl)))
+                                    if (!OtaUpdater.canInstallUnknownApps(context)) {
+                                        otaStatusMessage = "Enable 'Install unknown apps' for DevSpec, then tap Install again."
+                                        context.startActivity(OtaUpdater.buildInstallPermissionIntent(context))
+                                    } else {
+                                        OtaUpdater.launchInstaller(context, readyApk)
+                                            .onFailure { updateError = it.message ?: "Failed to launch installer" }
                                     }
                                 },
-                                modifier = Modifier.weight(1f)
+                                modifier = Modifier.fillMaxWidth()
                             ) {
-                                Text("Download APK")
+                                Text("Install Downloaded Update")
                             }
-                            OutlinedButton(
+                        } else if (apkUrl != null) {
+                            Button(
                                 onClick = {
-                                    runCatching {
-                                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(info.releasePageUrl)))
+                                    if (!OtaUpdater.canInstallUnknownApps(context)) {
+                                        otaStatusMessage = "Allow 'Install unknown apps' for DevSpec first, then tap OTA Update again."
+                                        context.startActivity(OtaUpdater.buildInstallPermissionIntent(context))
+                                        return@Button
+                                    }
+                                    downloadingOta = true
+                                    updateError = null
+                                    otaStatusMessage = null
+                                    val fileName = "DevSpec-v${info.latestVersion}-${info.matchedAbi ?: "update"}.apk"
+                                    scope.launch {
+                                        val res = OtaUpdater.downloadApk(
+                                            context = context,
+                                            urlString = apkUrl,
+                                            fileName = fileName,
+                                            onProgress = { p ->
+                                                withContext(Dispatchers.Main) {
+                                                    downloadProgress = p
+                                                }
+                                            }
+                                        )
+                                        downloadingOta = false
+                                        res.onSuccess { file ->
+                                            downloadedApk = file
+                                            otaStatusMessage = "Download complete — launching installer..."
+                                            OtaUpdater.launchInstaller(context, file)
+                                                .onFailure { updateError = it.message ?: "Failed to launch installer" }
+                                        }.onFailure { err ->
+                                            updateError = err.message ?: "OTA download failed"
+                                        }
                                     }
                                 },
-                                modifier = Modifier.weight(1f)
+                                enabled = !downloadingOta,
+                                modifier = Modifier.fillMaxWidth()
                             ) {
-                                Text("Releases")
+                                Text(if (downloadingOta) "Downloading OTA..." else "Download & Install (OTA)")
                             }
+                        }
+
+                        Spacer(modifier = Modifier.height(6.dp))
+                        OutlinedButton(
+                            onClick = {
+                                runCatching {
+                                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(info.releasePageUrl)))
+                                }
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text("Open GitHub Releases Page")
                         }
                     }
                 } else {
                     Text(
-                        text = "Check chulit/in-your-spek GitHub Releases for newer compressed per-ABI APKs.",
+                        text = "Check chulit/in-your-spek for newer releases and download + install the matching per-ABI APK directly inside the app.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -228,6 +324,8 @@ fun MoreMenuScreen(
                     onClick = {
                         checkingUpdate = true
                         updateError = null
+                        otaStatusMessage = null
+                        downloadedApk = null
                         scope.launch {
                             val result = withContext(Dispatchers.IO) {
                                 UpdateChecker.checkLatestRelease(
@@ -240,7 +338,7 @@ fun MoreMenuScreen(
                                 .onFailure { updateError = it.message ?: "Failed to check updates" }
                         }
                     },
-                    enabled = !checkingUpdate,
+                    enabled = !checkingUpdate && !downloadingOta,
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Text(if (info == null) "Check for Updates" else "Check Again")

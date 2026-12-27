@@ -40,6 +40,21 @@ object DeviceFormatters {
         }.trim()
     }
 
+    fun formatDurationWithSeconds(millis: Long): String {
+        if (millis <= 0L) return "0s"
+        val totalSeconds = millis / 1000L
+        val days = totalSeconds / 86_400L
+        val hours = (totalSeconds % 86_400L) / 3_600L
+        val minutes = (totalSeconds % 3_600L) / 60L
+        val seconds = totalSeconds % 60L
+        return buildString {
+            if (days > 0) append("${days}d ")
+            if (hours > 0 || days > 0) append("${hours}h ")
+            if (minutes > 0 || hours > 0 || days > 0) append("${minutes}m ")
+            append("${seconds}s")
+        }.trim()
+    }
+
     fun formatMhz(mhz: Int?): String {
         if (mhz == null || mhz <= 0) return "Restricted"
         return if (mhz >= 1000) {

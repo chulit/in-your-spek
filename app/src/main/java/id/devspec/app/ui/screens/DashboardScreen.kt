@@ -1,6 +1,7 @@
 package id.devspec.app.ui.screens
 
 import android.content.Intent
+import android.os.Build
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -12,25 +13,33 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import id.devspec.app.data.util.BrandInfo
 import id.devspec.app.data.util.DeviceFormatters
 import id.devspec.app.data.util.DeviceReportBuilder
+import id.devspec.app.data.util.SocDatabase
 import id.devspec.app.ui.components.MetricBar
 import id.devspec.app.ui.components.SectionCard
 import id.devspec.app.ui.components.SpecRow
@@ -56,15 +65,89 @@ fun DashboardScreen(viewModel: DeviceViewModel) {
     }
 
     val data = snapshot!!
+    val brandStyle = remember {
+        BrandInfo.resolve(
+            brand = Build.BRAND.orEmpty(),
+            manufacturer = Build.MANUFACTURER.orEmpty(),
+            model = Build.MODEL.orEmpty()
+        )
+    }
+    val socCommercialName = remember(data.socName, hw?.hardwareBoard) {
+        SocDatabase.lookup(data.socName, hw?.hardwareBoard)?.let { "${it.manufacturer} ${it.commercialName}" }
+            ?: data.socName
+    }
+    val androidCodename = remember { BrandInfo.androidCodename(Build.VERSION.SDK_INT) }
+
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
+        // Hero Device Card (brand badge + commercial name + SoC + Android codename + uptime/sleep)
         item {
-            SectionCard(title = data.deviceName, trailing = "LIVE") {
-                SpecRow("SoC / Platform", data.socName)
-                SpecRow("Operating System", data.androidVersion, showDivider = false)
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(20.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(16.dp),
+                    verticalAlignment = Alignment.Top
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .widthIn(min = 76.dp)
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(Color(brandStyle.badgeBgColor))
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = brandStyle.badgeText,
+                            color = Color(brandStyle.badgeTextColor),
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.ExtraBold,
+                            maxLines = 1
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.width(16.dp))
+
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = brandStyle.displayTitle,
+                            style = MaterialTheme.typography.headlineSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = DevSpecTertiary
+                        )
+                        Spacer(modifier = Modifier.height(2.dp))
+                        Text(
+                            text = socCommercialName,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Spacer(modifier = Modifier.height(2.dp))
+                        Text(
+                            text = "Android ${Build.VERSION.RELEASE}\n($androidCodename)",
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Text(
+                            text = "Uptime: ${DeviceFormatters.formatDurationWithSeconds(data.uptimeMs)}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Text(
+                            text = "Deep sleep: ${DeviceFormatters.formatDurationWithSeconds(data.deepSleepMs)} (${String.format(Locale.US, "%.0f%%", data.deepSleepPercent)})",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
             }
         }
 
@@ -140,17 +223,6 @@ fun DashboardScreen(viewModel: DeviceViewModel) {
                 Spacer(modifier = Modifier.height(8.dp))
                 val powerText = data.batteryPowerWatts?.let { String.format(Locale.US, "%.2f W", it) } ?: "N/A"
                 SpecRow("Power Draw", powerText, showDivider = false)
-            }
-        }
-
-        item {
-            SectionCard(title = "Uptime & Sleep") {
-                SpecRow("Uptime (Awake)", DeviceFormatters.formatDuration(data.uptimeMs))
-                SpecRow(
-                    "Deep Sleep",
-                    "${DeviceFormatters.formatDuration(data.deepSleepMs)} (${String.format(Locale.US, "%.1f%%", data.deepSleepPercent)})",
-                    showDivider = false
-                )
             }
         }
 
