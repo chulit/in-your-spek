@@ -3,8 +3,12 @@ name: Android CI
 on:
   push:
     branches: [ main ]
+    tags: [ 'v*' ]
   pull_request:
     branches: [ main ]
+
+permissions:
+  contents: write
 
 jobs:
   build-and-test:
@@ -25,6 +29,14 @@ jobs:
         with:
           gradle-version: '8.8'
 
+      - name: Read Semantic Version
+        id: version
+        run: |
+          MAJOR=$(grep -oP 'val semVerMajor = \K[0-9]+' app/build.gradle.kts)
+          MINOR=$(grep -oP 'val semVerMinor = \K[0-9]+' app/build.gradle.kts)
+          PATCH=$(grep -oP 'val semVerPatch = \K[0-9]+' app/build.gradle.kts)
+          echo "tag=v${MAJOR}.${MINOR}.${PATCH}" >> "$GITHUB_OUTPUT"
+
       - name: Decode release keystore from GitHub Secrets
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
@@ -44,8 +56,17 @@ jobs:
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: gradle testDebugUnitTest assembleRelease --no-daemon
 
-      - name: Upload Release APKs (per ABI)
+      - name: Upload Release APKs (per ABI) as artifact
         uses: actions/upload-artifact@v4
         with:
           name: devspec-release-apks
           path: app/build/outputs/apk/release/*.apk
+
+      - name: Publish GitHub Release
+        if: github.event_name == 'push'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.version.outputs.tag }}
+          name: DevSpec ${{ steps.version.outputs.tag }}
+          generate_release_notes: true
+          files: app/build/outputs/apk/release/*.apk
