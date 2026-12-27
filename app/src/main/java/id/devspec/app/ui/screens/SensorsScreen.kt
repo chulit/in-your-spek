@@ -28,6 +28,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -153,9 +155,19 @@ private fun SensorWaveformChart(
     )
     val gridColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.35f)
 
-    Canvas(modifier = modifier) {
+    Canvas(
+        modifier = modifier.then(
+            androidx.compose.ui.Modifier.semantics {
+                contentDescription = if (readings.size >= 2) {
+                    "Live sensor waveform with ${readings.size} samples"
+                } else {
+                    "Waiting for sensor samples"
+                }
+            }
+        )
+    ) {
         val midY = size.height / 2f
-        drawLine(gridColor, Offset(0f, midY), Offset(size.width, midY), strokeWidth = 1f)
+        drawLine(gridColor, Offset(0f, midY), Offset(size.width, midY), strokeWidth = 1.dp.toPx())
         if (readings.size < 2) return@Canvas
 
         val channelCount = readings.maxOfOrNull { it.values.size }?.coerceAtMost(3) ?: 1
@@ -176,7 +188,7 @@ private fun SensorWaveformChart(
             drawPath(
                 path = path,
                 color = axisColors[c % axisColors.size],
-                style = Stroke(width = 3f, cap = StrokeCap.Round)
+                style = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round)
             )
         }
     }

@@ -97,7 +97,28 @@ fun AppsScreen(viewModel: DeviceViewModel) {
 
         if (loading && apps.isEmpty()) {
             Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                CircularProgressIndicator()
+                CircularProgressIndicator(strokeWidth = 2.5.dp)
+            }
+        } else if (filtered.isEmpty()) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(24.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(
+                        text = if (query.isNotBlank()) "No apps match \"$query\"" else "No apps found",
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    if (query.isNotBlank()) {
+                        Spacer(modifier = Modifier.height(8.dp))
+                        TextButton(onClick = { query = "" }) {
+                            Text("Clear search")
+                        }
+                    }
+                }
             }
         } else {
             LazyColumn(
@@ -115,7 +136,11 @@ fun AppsScreen(viewModel: DeviceViewModel) {
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .clickable { selectedApp = app }
+                                        .heightIn(min = 56.dp)
+                                        .clickable(
+                                            role = androidx.compose.ui.semantics.Role.Button,
+                                            onClick = { selectedApp = app }
+                                        )
                                         .padding(horizontal = 16.dp, vertical = 12.dp),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {

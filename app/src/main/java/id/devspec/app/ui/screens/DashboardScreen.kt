@@ -406,7 +406,7 @@ fun DashboardScreen(viewModel: DeviceViewModel) {
                         modifier = Modifier.size(18.dp)
                     )
                     Spacer(modifier = Modifier.width(8.dp))
-                    Text("Share report")
+                    Text("Share report", maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
 
                 FilledTonalButton(
@@ -430,7 +430,7 @@ fun DashboardScreen(viewModel: DeviceViewModel) {
                         modifier = Modifier.size(18.dp)
                     )
                     Spacer(modifier = Modifier.width(8.dp))
-                    Text("Export JSON")
+                    Text("Export JSON", maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
         }

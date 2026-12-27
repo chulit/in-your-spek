@@ -38,8 +38,6 @@ import id.devspec.app.data.util.DeviceFormatters
 import id.devspec.app.service.FloatingMonitorService
 import id.devspec.app.ui.components.SectionCard
 import id.devspec.app.ui.components.SpecRow
-import id.devspec.app.ui.theme.DevSpecError
-import id.devspec.app.ui.theme.DevSpecTertiary
 import id.devspec.app.ui.viewmodel.DeviceViewModel
 import java.util.Locale
 
@@ -112,7 +110,7 @@ fun ToolsScreen(viewModel: DeviceViewModel) {
     ) {
         item {
             SectionCard(
-                title = "Floating Monitor (Overlay)",
+                title = "Floating monitor",
                 trailing = if (monitorActive) "ACTIVE" else "OFF"
             ) {
                 Text(
@@ -200,7 +198,7 @@ fun ToolsScreen(viewModel: DeviceViewModel) {
         }
 
         item {
-            SectionCard(title = "Integrity Check") {
+            SectionCard(title = "Integrity check") {
                 val rep = integrity
                 if (rep == null) {
                     Text("Loading...", style = MaterialTheme.typography.bodySmall)
@@ -208,7 +206,7 @@ fun ToolsScreen(viewModel: DeviceViewModel) {
                     SpecRow(
                         "Root Binary",
                         if (rep.isRooted) "Detected" else "Clean",
-                        valueColor = if (rep.isRooted) DevSpecError else DevSpecTertiary
+                        valueColor = if (rep.isRooted) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.tertiary
                     )
                     SpecRow("Emulator", if (rep.isEmulator) "Yes" else "No")
                     SpecRow("Debuggable Build", if (rep.isDebuggableBuild) "Yes" else "No")
@@ -220,7 +218,7 @@ fun ToolsScreen(viewModel: DeviceViewModel) {
         }
 
         item {
-            SectionCard(title = "USB Accessories Check", trailing = "${usbDevices.size} found") {
+            SectionCard(title = "USB accessories", trailing = "${usbDevices.size} found") {
                 if (usbDevices.isEmpty()) {
                     Text(
                         text = "No USB host devices currently attached.",
@@ -282,7 +280,7 @@ fun ToolsScreen(viewModel: DeviceViewModel) {
         }
 
         item {
-            SectionCard(title = "Bluetooth Paired Devices", trailing = "${bluetoothDevices.size} devices") {
+            SectionCard(title = "Paired Bluetooth devices", trailing = "${bluetoothDevices.size} devices") {
                 if (!bluetoothGranted && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                     Text(
                         text = "Grant Nearby Devices permission to list paired Bluetooth devices.",
@@ -317,12 +315,12 @@ fun ToolsScreen(viewModel: DeviceViewModel) {
         }
 
         item {
-            SectionCard(title = "GPS Tools") {
+            SectionCard(title = "GPS & location") {
                 val gps = gpsStatus
                 SpecRow(
                     "GPS Provider",
                     if (gps?.gpsEnabled == true) "Enabled" else "Disabled",
-                    valueColor = if (gps?.gpsEnabled == true) DevSpecTertiary else MaterialTheme.colorScheme.onSurfaceVariant
+                    valueColor = if (gps?.gpsEnabled == true) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 SpecRow("Network Location", if (gps?.networkEnabled == true) "Enabled" else "Disabled")
                 if (!locationGranted) {
@@ -352,7 +350,7 @@ fun ToolsScreen(viewModel: DeviceViewModel) {
         }
 
         item {
-            SectionCard(title = "Network Mapper (LAN)", trailing = "${lanHosts.size} hosts") {
+            SectionCard(title = "Network mapper (LAN)", trailing = "${lanHosts.size} hosts") {
                 Button(
                     onClick = { viewModel.scanLanSubnet() },
                     enabled = !lanScanning,
@@ -373,7 +371,7 @@ fun ToolsScreen(viewModel: DeviceViewModel) {
                         SpecRow(
                             label = host.ipAddress,
                             value = "${host.hostname}$suffix",
-                            valueColor = if (host.isSelf) DevSpecTertiary else MaterialTheme.colorScheme.onSurface,
+                            valueColor = if (host.isSelf) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurface,
                             showDivider = idx < lanHosts.lastIndex
                         )
                     }
@@ -382,7 +380,7 @@ fun ToolsScreen(viewModel: DeviceViewModel) {
         }
 
         item {
-            SectionCard(title = "Usage Stats (Last 24h)") {
+            SectionCard(title = "Usage stats (24h)") {
                 if (!usageAccessGranted) {
                     Text(
                         text = "Usage Access is required to read foreground screen time per app.",
@@ -417,7 +415,7 @@ fun ToolsScreen(viewModel: DeviceViewModel) {
         }
 
         item {
-            SectionCard(title = "Task Manager & Memory") {
+            SectionCard(title = "Task manager & memory") {
                 val tm = taskSnapshot
                 if (tm != null) {
                     SpecRow(
@@ -431,7 +429,7 @@ fun ToolsScreen(viewModel: DeviceViewModel) {
                     SpecRow(
                         "Low Memory State",
                         if (tm.isLowMemory) "Yes" else "No",
-                        valueColor = if (tm.isLowMemory) DevSpecError else DevSpecTertiary
+                        valueColor = if (tm.isLowMemory) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.tertiary
                     )
                     SpecRow(
                         "Visible Processes",
@@ -448,7 +446,7 @@ fun ToolsScreen(viewModel: DeviceViewModel) {
                 SpecRow(
                     "Shizuku",
                     if (sz?.isInstalled == true) "Installed (${sz.versionName ?: "?"})" else "Not Installed",
-                    valueColor = if (sz?.isInstalled == true) DevSpecTertiary else MaterialTheme.colorScheme.onSurfaceVariant
+                    valueColor = if (sz?.isInstalled == true) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Text(
                     text = sz?.note ?: "Checking...",
@@ -471,7 +469,7 @@ fun ToolsScreen(viewModel: DeviceViewModel) {
         }
 
         item {
-            SectionCard(title = "Home Screen Widgets (4 Sizes)") {
+            SectionCard(title = "Home screen widgets") {
                 Text(
                     text = "Long-press your home screen → Widgets → DevSpec to choose from 4 dark-glass widgets: Compact (2×1), Bar (4×1), Card (2×2), and Dashboard (4×2). Tap ↻ on the widget to refresh instantly.",
                     style = MaterialTheme.typography.bodySmall,

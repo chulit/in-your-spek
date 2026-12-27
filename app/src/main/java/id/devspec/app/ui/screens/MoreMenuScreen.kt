@@ -110,8 +110,11 @@ fun MoreMenuScreen(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clickable { onNavigate(entry.route) }
-                            .padding(vertical = 12.dp),
+                            .clickable(
+                                role = androidx.compose.ui.semantics.Role.Button,
+                                onClick = { onNavigate(entry.route) }
+                            )
+                            .padding(vertical = 14.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Icon(

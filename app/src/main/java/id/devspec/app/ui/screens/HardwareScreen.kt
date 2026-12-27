@@ -448,8 +448,11 @@ private fun ExpandableListSection(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .clickable(onClick = onToggle)
-                .padding(vertical = 12.dp),
+                .height(48.dp)
+                .clickable(
+                    role = androidx.compose.ui.semantics.Role.Button,
+                    onClick = onToggle
+                ),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {

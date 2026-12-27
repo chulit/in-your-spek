@@ -71,8 +71,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import id.devspec.app.ui.components.MetricBar
 import id.devspec.app.ui.components.SectionCard
 import id.devspec.app.ui.components.SpecRow
-import id.devspec.app.ui.theme.DevSpecPrimary
-import id.devspec.app.ui.theme.DevSpecTertiary
 import id.devspec.app.ui.viewmodel.DeviceViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -156,7 +154,7 @@ fun TestsScreen(viewModel: DeviceViewModel? = null) {
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         item {
-            SectionCard(title = "1. Flashlight") {
+            SectionCard(title = "Flashlight") {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -183,7 +181,7 @@ fun TestsScreen(viewModel: DeviceViewModel? = null) {
         }
 
         item {
-            SectionCard(title = "2. Vibrator") {
+            SectionCard(title = "Vibrator") {
                 Button(onClick = { vibrateOnce(context) }, modifier = Modifier.fillMaxWidth()) {
                     Text("Pulse Vibration (300 ms)")
                 }
@@ -191,7 +189,7 @@ fun TestsScreen(viewModel: DeviceViewModel? = null) {
         }
 
         item {
-            SectionCard(title = "3. Display Dead-Pixel Test") {
+            SectionCard(title = "Display dead-pixel test") {
                 Button(onClick = { displayTestOpen = true }, modifier = Modifier.fillMaxWidth()) {
                     Text("Start Fullscreen Color Test")
                 }
@@ -199,7 +197,7 @@ fun TestsScreen(viewModel: DeviceViewModel? = null) {
         }
 
         item {
-            SectionCard(title = "4. Multitouch Test") {
+            SectionCard(title = "Multitouch test") {
                 Button(onClick = { multitouchOpen = true }, modifier = Modifier.fillMaxWidth()) {
                     Text("Open Touch Canvas")
                 }
@@ -207,7 +205,7 @@ fun TestsScreen(viewModel: DeviceViewModel? = null) {
         }
 
         item {
-            SectionCard(title = "5. Hardware Buttons") {
+            SectionCard(title = "Hardware buttons") {
                 Text(
                     text = lastKeyEvent,
                     style = MaterialTheme.typography.bodyMedium,
@@ -218,7 +216,7 @@ fun TestsScreen(viewModel: DeviceViewModel? = null) {
         }
 
         item {
-            SectionCard(title = "6. Backlight Slider", trailing = "${(brightness * 100).toInt()}%") {
+            SectionCard(title = "Backlight slider", trailing = "${(brightness * 100).toInt()}%") {
                 Slider(
                     value = brightness,
                     onValueChange = { value ->
@@ -232,7 +230,7 @@ fun TestsScreen(viewModel: DeviceViewModel? = null) {
         }
 
         item {
-            SectionCard(title = "7. Charging Test (Stage 2)") {
+            SectionCard(title = "Charging readout") {
                 SpecRow("Status", batteryState?.status ?: "N/A")
                 SpecRow("Source", batteryState?.plugged ?: "N/A")
                 SpecRow(
@@ -248,12 +246,12 @@ fun TestsScreen(viewModel: DeviceViewModel? = null) {
         }
 
         item {
-            SectionCard(title = "8–10. Speakers, Earpiece & Headset (Stage 2)") {
+            SectionCard(title = "Speakers, earpiece & headset") {
                 val headsetConnected = remember { isHeadsetConnected(context) }
                 SpecRow(
                     "Headset Detected",
                     if (headsetConnected) "Connected" else "None",
-                    valueColor = if (headsetConnected) DevSpecTertiary else MaterialTheme.colorScheme.onSurfaceVariant
+                    valueColor = if (headsetConnected) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Spacer(modifier = Modifier.height(8.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -292,12 +290,12 @@ fun TestsScreen(viewModel: DeviceViewModel? = null) {
         }
 
         item {
-            SectionCard(title = "11. Microphone Test (Stage 2)") {
+            SectionCard(title = "Microphone test") {
                 MetricBar(
                     label = micStatus,
                     valueText = if (micTesting) "LIVE" else "IDLE",
                     progress = micLevel,
-                    color = DevSpecTertiary
+                    color = MaterialTheme.colorScheme.tertiary
                 )
                 Spacer(modifier = Modifier.height(8.dp))
                 Button(
@@ -324,7 +322,7 @@ fun TestsScreen(viewModel: DeviceViewModel? = null) {
         }
 
         item {
-            SectionCard(title = "12. Biometric Scanner Test (Stage 2)") {
+            SectionCard(title = "Biometric verification") {
                 Text(
                     text = biometricStatus,
                     style = MaterialTheme.typography.bodySmall,
@@ -398,10 +396,12 @@ fun TestsScreen(viewModel: DeviceViewModel? = null) {
                         }
                     }
             ) {
+                val touchOuter = MaterialTheme.colorScheme.primary
+                val touchInner = MaterialTheme.colorScheme.tertiary
                 Canvas(modifier = Modifier.fillMaxSize()) {
                     pointers.values.forEach { pos ->
-                        drawCircle(color = DevSpecPrimary, radius = 64f, center = pos)
-                        drawCircle(color = DevSpecTertiary, radius = 20f, center = pos)
+                        drawCircle(color = touchOuter, radius = 28.dp.toPx(), center = pos)
+                        drawCircle(color = touchInner, radius = 9.dp.toPx(), center = pos)
                     }
                 }
                 Column(
@@ -411,9 +411,8 @@ fun TestsScreen(viewModel: DeviceViewModel? = null) {
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     Text(
-                        text = "Active Touches: ${pointers.size}",
-                        style = MaterialTheme.typography.headlineSmall,
-                        fontFamily = FontFamily.Monospace,
+                        text = "Active touches: ${pointers.size}",
+                        style = MaterialTheme.typography.headlineSmall.copy(fontFeatureSettings = "tnum"),
                         color = Color.White
                     )
                     Spacer(modifier = Modifier.height(8.dp))

@@ -57,13 +57,19 @@ fun BenchmarksScreen(viewModel: DeviceViewModel) {
                     Button(
                         onClick = { viewModel.startBenchmark() },
                         enabled = !isRunning,
-                        modifier = Modifier.fillMaxWidth()
+                        shape = androidx.compose.foundation.shape.RoundedCornerShape(14.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(52.dp)
                     ) {
                         Text(if (isRunning) "Running…" else "Run all benchmarks")
                     }
                     if (isRunning) {
                         Spacer(modifier = Modifier.height(10.dp))
-                        LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                        LinearProgressIndicator(
+                            modifier = Modifier.fillMaxWidth(),
+                            strokeCap = androidx.compose.ui.graphics.StrokeCap.Round
+                        )
                         Spacer(modifier = Modifier.height(6.dp))
                         Text(
                             text = when (stage) {
@@ -91,23 +97,48 @@ fun BenchmarksScreen(viewModel: DeviceViewModel) {
             TonalGroup {
                 androidx.compose.foundation.layout.Column(modifier = Modifier.padding(vertical = 10.dp)) {
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedButton(onClick = { viewModel.runSingleBenchmark(BenchmarkStage.CPU_SINGLE) }, enabled = !isRunning, modifier = Modifier.weight(1f)) {
-                            Text("CPU 1T")
+                        OutlinedButton(
+                            onClick = { viewModel.runSingleBenchmark(BenchmarkStage.CPU_SINGLE) },
+                            enabled = !isRunning,
+                            shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp),
+                            modifier = Modifier.weight(1f).height(48.dp)
+                        ) {
+                            Text("CPU 1T", maxLines = 1)
                         }
-                        OutlinedButton(onClick = { viewModel.runSingleBenchmark(BenchmarkStage.CPU_MULTI) }, enabled = !isRunning, modifier = Modifier.weight(1f)) {
-                            Text("CPU MT")
+                        OutlinedButton(
+                            onClick = { viewModel.runSingleBenchmark(BenchmarkStage.CPU_MULTI) },
+                            enabled = !isRunning,
+                            shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp),
+                            modifier = Modifier.weight(1f).height(48.dp)
+                        ) {
+                            Text("CPU MT", maxLines = 1)
                         }
                     }
                     Spacer(modifier = Modifier.height(8.dp))
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedButton(onClick = { viewModel.runSingleBenchmark(BenchmarkStage.MEMORY) }, enabled = !isRunning, modifier = Modifier.weight(1f)) {
-                            Text("RAM")
+                        OutlinedButton(
+                            onClick = { viewModel.runSingleBenchmark(BenchmarkStage.MEMORY) },
+                            enabled = !isRunning,
+                            shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp),
+                            modifier = Modifier.weight(1f).height(48.dp)
+                        ) {
+                            Text("RAM", maxLines = 1)
                         }
-                        OutlinedButton(onClick = { viewModel.runSingleBenchmark(BenchmarkStage.STORAGE) }, enabled = !isRunning, modifier = Modifier.weight(1f)) {
-                            Text("Storage")
+                        OutlinedButton(
+                            onClick = { viewModel.runSingleBenchmark(BenchmarkStage.STORAGE) },
+                            enabled = !isRunning,
+                            shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp),
+                            modifier = Modifier.weight(1f).height(48.dp)
+                        ) {
+                            Text("Storage", maxLines = 1)
                         }
-                        OutlinedButton(onClick = { viewModel.runSingleBenchmark(BenchmarkStage.GPU) }, enabled = !isRunning, modifier = Modifier.weight(1f)) {
-                            Text("GPU")
+                        OutlinedButton(
+                            onClick = { viewModel.runSingleBenchmark(BenchmarkStage.GPU) },
+                            enabled = !isRunning,
+                            shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp),
+                            modifier = Modifier.weight(1f).height(48.dp)
+                        ) {
+                            Text("GPU", maxLines = 1)
                         }
                     }
                 }
