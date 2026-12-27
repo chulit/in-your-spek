@@ -159,6 +159,42 @@ fun HardwareScreen(viewModel: DeviceViewModel) {
                     }
                     HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant)
                     if (ext != null && ext.cpuClusters.isNotEmpty()) {
+                        Spacer(modifier = Modifier.height(10.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            val totalCores = ext.cpuClusters.sumOf { it.coreCount }.coerceAtLeast(1)
+                            val maxOverall = ext.cpuClusters.mapNotNull { it.maxMhz }.maxOrNull()?.toFloat() ?: 1f
+                            ext.cpuClusters.forEach { cluster ->
+                                val weight = (cluster.coreCount.toFloat() / totalCores).coerceAtLeast(0.18f)
+                                val intensity = ((cluster.maxMhz?.toFloat() ?: 0f) / maxOverall).coerceIn(0.25f, 1f)
+                                Column(
+                                    modifier = Modifier
+                                        .weight(weight)
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(
+                                            MaterialTheme.colorScheme.primary.copy(alpha = 0.10f + 0.16f * intensity)
+                                        )
+                                        .padding(horizontal = 10.dp, vertical = 8.dp)
+                                ) {
+                                    Text(
+                                        text = "${cluster.coreCount}×",
+                                        style = MaterialTheme.typography.titleSmall.copy(fontFeatureSettings = "tnum"),
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        maxLines = 1
+                                    )
+                                    Text(
+                                        text = cluster.maxMhz?.let { String.format(Locale.US, "%.2f GHz", it / 1000f) } ?: "Dyn",
+                                        style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1
+                                    )
+                                }
+                            }
+                        }
+                        Spacer(modifier = Modifier.height(8.dp))
                         ext.cpuClusters.forEach { cluster ->
                             val range = if (cluster.minMhz != null && cluster.maxMhz != null) {
                                 "${cluster.minMhz}–${cluster.maxMhz} MHz"

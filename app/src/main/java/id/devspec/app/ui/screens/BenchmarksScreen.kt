@@ -149,13 +149,53 @@ fun BenchmarksScreen(viewModel: DeviceViewModel) {
             item {
                 SectionHeader(title = "Results", trailing = "${r.totalDurationMs} ms")
                 TonalGroup {
+                    val accent = MaterialTheme.colorScheme.primary
+                    val track = MaterialTheme.colorScheme.surfaceVariant
+                    val maxRef = (BenchmarkRankings.referenceTiers.maxOfOrNull { it.cpuMultiRef } ?: 1000)
+                        .coerceAtLeast(r.cpuMultiScore).toFloat().coerceAtLeast(1f)
+                    val scoreFrac = (r.cpuMultiScore.toFloat() / maxRef).coerceIn(0.03f, 1f)
+
+                    androidx.compose.foundation.layout.Column(
+                        modifier = Modifier.padding(top = 10.dp, bottom = 6.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text(
+                                text = BenchmarkRankings.classifyCpuTier(r.cpuMultiScore),
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
+                                color = accent
+                            )
+                            Text(
+                                text = "${r.cpuMultiScore} ops/ms",
+                                style = MaterialTheme.typography.titleSmall.copy(fontFeatureSettings = "tnum"),
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                        }
+                        Spacer(modifier = Modifier.height(8.dp))
+                        androidx.compose.foundation.Canvas(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(10.dp)
+                        ) {
+                            val rPx = androidx.compose.ui.geometry.CornerRadius(5.dp.toPx(), 5.dp.toPx())
+                            drawRoundRect(color = track, cornerRadius = rPx)
+                            drawRoundRect(
+                                color = accent,
+                                size = androidx.compose.ui.geometry.Size(size.width * scoreFrac, size.height),
+                                cornerRadius = rPx
+                            )
+                        }
+                        Spacer(modifier = Modifier.height(10.dp))
+                    }
                     DataRow("CPU single-thread", "${r.cpuSingleScore} ops/ms")
                     DataRow("CPU multi-thread", "${r.cpuMultiScore} ops/ms")
                     DataRow("GPU shader (GLES2)", if (r.gpuScore > 0) "${r.gpuScore} pts" else "Unavailable")
                     DataRow("Memory copy", "${r.memoryScoreMbPerSec} MB/s")
                     DataRow("Storage write", String.format(Locale.US, "%.1f MB/s", r.storageWriteMbPerSec))
-                    DataRow("Storage read", String.format(Locale.US, "%.1f MB/s", r.storageReadMbPerSec))
-                    DataRow("Estimated tier", BenchmarkRankings.classifyCpuTier(r.cpuMultiScore), showDivider = false)
+                    DataRow("Storage read", String.format(Locale.US, "%.1f MB/s", r.storageReadMbPerSec), showDivider = false)
                 }
             }
         }
