@@ -1,5 +1,15 @@
 package id.devspec.app.ui.screens
 
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -14,10 +24,16 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.DeviceThermostat
+import androidx.compose.material.icons.rounded.ShowChart
+import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -34,6 +50,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -43,16 +60,20 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import id.devspec.app.data.model.BatteryInfo
+import id.devspec.app.ui.components.StateTag
 import id.devspec.app.ui.viewmodel.DeviceViewModel
 import java.text.NumberFormat
 import java.util.Locale
+import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.sin
 
 @Composable
 fun BatteryScreen(
@@ -78,13 +99,19 @@ fun BatteryScreen(
         }
     }
 
-    val isAlert = bat.temperatureC >= 40f || bat.level <= 20
-    val accentColor = if (isAlert) {
+    // Match the app's active accent (supports Dynamic Color too); reserve error only for real alerts
+    val isAlert = bat.temperatureC >= 40f || bat.level <= 15
+    val accent = if (isAlert) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
+    val accentContainer = if (isAlert) {
+        MaterialTheme.colorScheme.error.copy(alpha = 0.14f)
+    } else {
+        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f)
+    }
+    val onAccentContainer = if (isAlert) {
         MaterialTheme.colorScheme.error
     } else {
-        MaterialTheme.colorScheme.tertiary
+        MaterialTheme.colorScheme.onPrimaryContainer
     }
-    val warnAmber = Color(0xFFB4690E)
 
     val designMah = bat.capacityEstimateMah
     val nowMah = bat.chargeCounterMah
@@ -114,22 +141,33 @@ fun BatteryScreen(
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        // 1. Status Card with Oversized %, ETA/Rate, inline telemetry & live Current graph
+        // 1. Creative Animated Liquid Cell Hero Card
         item {
-            BatteryStatusCard(
+            BatteryHeroCard(
                 bat = bat,
-                accentColor = accentColor,
-                estimatedFullMah = estimatedFullMah ?: designMah,
-                currentHistory = currentHistory
+                accent = accent,
+                accentContainer = accentContainer,
+                onAccentContainer = onAccentContainer,
+                estimatedFullMah = estimatedFullMah ?: designMah
             )
         }
 
-        // 2. Info + Capacity & Health Segmented Bar Card
+        // 2. Smooth Live Current Sparkline Card with Min / Avg / Max summary
         item {
-            BatteryInfoCard(
+            BatteryCurrentGraphCard(
                 bat = bat,
-                accentColor = accentColor,
-                wearColor = warnAmber,
+                accent = accent,
+                history = currentHistory
+            )
+        }
+
+        // 3. Capacity & Health Blueprint Card (accent-matched hatched wear bar)
+        item {
+            BatteryCapacityCard(
+                bat = bat,
+                accent = accent,
+                accentContainer = accentContainer,
+                onAccentContainer = onAccentContainer,
                 designMah = designMah,
                 estimatedFullMah = estimatedFullMah,
                 nowMah = nowMah,
@@ -137,7 +175,7 @@ fun BatteryScreen(
             )
         }
 
-        // 3. System / Battery Monitor Navigation Card
+        // 4. Battery Monitor Navigation Banner
         item {
             Surface(
                 modifier = Modifier
@@ -151,35 +189,47 @@ fun BatteryScreen(
                         }
                     ),
                 shape = RoundedCornerShape(20.dp),
-                color = MaterialTheme.colorScheme.surface,
-                tonalElevation = 1.dp
+                color = accentContainer
             ) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 20.dp, vertical = 18.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                        .padding(horizontal = 16.dp, vertical = 16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
+                    Box(
+                        modifier = Modifier
+                            .size(40.dp)
+                            .clip(CircleShape)
+                            .background(accent.copy(alpha = 0.16f)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.ShowChart,
+                            contentDescription = null,
+                            tint = onAccentContainer,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = "Battery Monitor",
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.SemiBold,
-                            color = accentColor
+                            color = onAccentContainer
                         )
-                        Spacer(modifier = Modifier.height(2.dp))
                         Text(
-                            text = "Current, voltage and level graphs",
+                            text = "Current, voltage and level history",
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            color = onAccentContainer.copy(alpha = 0.78f)
                         )
                     }
                     Icon(
                         imageVector = Icons.Rounded.ChevronRight,
                         contentDescription = "Open Battery Monitor",
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(24.dp)
+                        tint = onAccentContainer.copy(alpha = 0.8f),
+                        modifier = Modifier.size(22.dp)
                     )
                 }
             }
@@ -188,13 +238,13 @@ fun BatteryScreen(
 }
 
 @Composable
-private fun BatteryStatusCard(
+private fun BatteryHeroCard(
     bat: BatteryInfo,
-    accentColor: Color,
-    estimatedFullMah: Int?,
-    currentHistory: List<Float>
+    accent: Color,
+    accentContainer: Color,
+    onAccentContainer: Color,
+    estimatedFullMah: Int?
 ) {
-    val gridColor = MaterialTheme.colorScheme.outlineVariant
     val isCharging = bat.status.equals("Charging", ignoreCase = true)
     val absCurrent = bat.currentMa?.let { abs(it) } ?: 0f
 
@@ -207,8 +257,7 @@ private fun BatteryStatusCard(
         } else {
             bat.chargeCounterMah ?: return@remember null
         }
-        val hours = targetMah / absCurrent
-        val minutes = (hours * 60f).toInt()
+        val minutes = ((targetMah / absCurrent) * 60f).toInt()
         minutes.takeIf { it in 1..(72 * 60) }
     }
 
@@ -221,19 +270,14 @@ private fun BatteryStatusCard(
     }
 
     val voltageText = if (bat.voltageMv > 0) {
-        String.format(Locale.US, "%.3f V", bat.voltageMv / 1000f)
+        String.format(Locale.US, "%.2f V", bat.voltageMv / 1000f)
     } else {
-        "— V"
+        "—"
     }
     val powerText = bat.powerWatts?.let { watts ->
         val signed = if (isCharging) abs(watts) else -abs(watts)
         String.format(Locale.US, "%.2f W", signed)
-    } ?: "— W"
-
-    val currentText = bat.currentMa?.let { ma ->
-        val signed = if (isCharging) abs(ma) else -abs(ma)
-        String.format(Locale.US, "%.0f mA", signed)
-    } ?: "N/A"
+    } ?: "—"
 
     Surface(
         modifier = Modifier.fillMaxWidth(),
@@ -242,214 +286,490 @@ private fun BatteryStatusCard(
         tonalElevation = 1.dp
     ) {
         Column(modifier = Modifier.padding(20.dp)) {
-            Text(
-                text = "Status",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
-                color = accentColor
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "Battery status",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                StateTag(
+                    text = bat.status,
+                    containerColor = accentContainer,
+                    contentColor = onAccentContainer
+                )
+            }
 
-            Spacer(modifier = Modifier.height(12.dp))
+            Spacer(modifier = Modifier.height(18.dp))
 
-            // Hero Row: Oversized % + Discharging/ETA/Rate
+            // Animated Liquid Battery Capsule + Oversized Readout
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(24.dp)
+                horizontalArrangement = Arrangement.spacedBy(20.dp)
             ) {
-                Text(
-                    text = "${bat.level}%",
-                    style = MaterialTheme.typography.displayLarge.copy(
-                        fontSize = 56.sp,
-                        fontFeatureSettings = "tnum"
-                    ),
-                    fontWeight = FontWeight.Light,
-                    color = accentColor,
-                    maxLines = 1
+                LiquidBatteryCell(
+                    level = bat.level,
+                    isCharging = isCharging,
+                    accent = accent
                 )
 
-                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
                     Text(
-                        text = bat.status,
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Medium,
-                        color = accentColor
+                        text = "${bat.level}%",
+                        style = MaterialTheme.typography.displayLarge.copy(
+                            fontSize = 52.sp,
+                            fontFeatureSettings = "tnum"
+                        ),
+                        fontWeight = FontWeight.SemiBold,
+                        color = accent,
+                        maxLines = 1
                     )
                     Text(
                         text = estimateMinutes?.let { mins ->
                             val h = mins / 60
                             val m = mins % 60
-                            if (h > 0) "${h}h ${m}m" else "${m}m"
+                            val timeStr = if (h > 0) "${h}h ${m}m" else "${m}m"
+                            if (isCharging) "$timeStr until full" else "$timeStr remaining"
                         } ?: bat.plugged,
-                        style = MaterialTheme.typography.titleLarge.copy(fontFeatureSettings = "tnum"),
-                        fontWeight = FontWeight.Normal,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                    Text(
-                        text = if (isCharging) "Until full" else "Remaining",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    if (ratePercentPerMin != null) {
-                        Text(
-                            text = String.format(Locale.US, "%+.2f%%/min", ratePercentPerMin),
-                            style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
-            }
-
-            Spacer(modifier = Modifier.height(20.dp))
-
-            // Inline compact telemetry strip
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(16.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = String.format(Locale.US, "%.0f°C", bat.temperatureC),
-                    style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"),
-                    fontWeight = FontWeight.Medium,
-                    color = if (bat.temperatureC >= 40f) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface
-                )
-                Text(
-                    text = voltageText,
-                    style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"),
-                    fontWeight = FontWeight.Medium,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-                Text(
-                    text = powerText,
-                    style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"),
-                    fontWeight = FontWeight.Medium,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-            }
-
-            Spacer(modifier = Modifier.height(12.dp))
-
-            // Embedded live Current graph
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f))
-                    .padding(horizontal = 14.dp, vertical = 12.dp)
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = "Current",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                    Text(
-                        text = currentText,
-                        style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                        style = MaterialTheme.typography.titleSmall.copy(fontFeatureSettings = "tnum"),
                         fontWeight = FontWeight.Medium,
                         color = MaterialTheme.colorScheme.onSurface
                     )
-                }
-
-                Spacer(modifier = Modifier.height(8.dp))
-
-                Canvas(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(72.dp)
-                ) {
-                    val w = size.width
-                    val h = size.height
-                    val padY = 6.dp.toPx()
-                    val usableH = h - padY * 2
-
-                    listOf(0f, 0.5f, 1f).forEach { frac ->
-                        val y = padY + usableH * frac
-                        drawLine(
-                            color = gridColor.copy(alpha = 0.7f),
-                            start = Offset(0f, y),
-                            end = Offset(w, y),
-                            strokeWidth = 1.dp.toPx()
-                        )
-                    }
-
-                    val samples = if (currentHistory.isEmpty()) listOf(0f, 0f) else currentHistory
-                    val minVal = samples.minOrNull() ?: 0f
-                    val maxVal = samples.maxOrNull() ?: 0f
-                    val span = (maxVal - minVal).coerceAtLeast(100f)
-                    val maxPoints = 36
-                    val stepX = w / (maxPoints - 1)
-                    val startIdx = (maxPoints - samples.size).coerceAtLeast(0)
-
-                    val pts = samples.mapIndexed { i, v ->
-                        val norm = ((v - minVal) / span).coerceIn(0f, 1f)
-                        val x = (startIdx + i) * stepX
-                        val y = padY + usableH * (1f - norm)
-                        Offset(x, y)
-                    }
-
-                    if (pts.size >= 2) {
-                        val linePath = Path().apply {
-                            moveTo(pts.first().x, pts.first().y)
-                            for (i in 1 until pts.size) {
-                                lineTo(pts[i].x, pts[i].y)
-                            }
-                        }
-                        val fillPath = Path().apply {
-                            addPath(linePath)
-                            lineTo(pts.last().x, padY + usableH)
-                            lineTo(pts.first().x, padY + usableH)
-                            close()
-                        }
-                        drawPath(
-                            path = fillPath,
-                            brush = Brush.verticalGradient(
-                                colors = listOf(
-                                    accentColor.copy(alpha = 0.16f),
-                                    accentColor.copy(alpha = 0.0f)
-                                ),
-                                startY = padY,
-                                endY = padY + usableH
-                            )
-                        )
-                        drawPath(
-                            path = linePath,
-                            color = accentColor,
-                            style = Stroke(
-                                width = 2.25.dp.toPx(),
-                                cap = StrokeCap.Round,
-                                join = StrokeJoin.Round
-                            )
-                        )
-                    }
-
-                    drawCircle(
-                        color = accentColor,
-                        radius = 3.dp.toPx(),
-                        center = pts.last()
+                    Text(
+                        text = ratePercentPerMin?.let {
+                            String.format(Locale.US, "%+.2f%%/min · %s", it, bat.plugged)
+                        } ?: "${bat.technology} · Health ${bat.health}",
+                        style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
+            }
+
+            Spacer(modifier = Modifier.height(18.dp))
+
+            // 3-up Telemetry Mini-Tiles
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                TelemetryChip(
+                    icon = Icons.Rounded.DeviceThermostat,
+                    label = "Temp",
+                    value = String.format(Locale.US, "%.1f°C", bat.temperatureC),
+                    accent = accent,
+                    modifier = Modifier.weight(1f)
+                )
+                TelemetryChip(
+                    icon = Icons.Rounded.Bolt,
+                    label = "Voltage",
+                    value = voltageText,
+                    accent = accent,
+                    modifier = Modifier.weight(1f)
+                )
+                TelemetryChip(
+                    icon = Icons.Rounded.Speed,
+                    label = "Power",
+                    value = powerText,
+                    accent = accent,
+                    modifier = Modifier.weight(1f)
+                )
             }
         }
     }
 }
 
 @Composable
-private fun BatteryInfoCard(
+private fun LiquidBatteryCell(
+    level: Int,
+    isCharging: Boolean,
+    accent: Color
+) {
+    val trackColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f)
+    val outlineColor = accent.copy(alpha = 0.45f)
+
+    val animatedLevel by animateFloatAsState(
+        targetValue = (level / 100f).coerceIn(0f, 1f),
+        animationSpec = spring(stiffness = Spring.StiffnessLow),
+        label = "liquid_level"
+    )
+
+    val infiniteTransition = rememberInfiniteTransition(label = "battery_wave")
+    val wavePhase by infiniteTransition.animateFloat(
+        initialValue = 0f,
+        targetValue = (2f * PI).toFloat(),
+        animationSpec = infiniteRepeatable(
+            animation = tween(
+                durationMillis = if (isCharging) 1600 else 3200,
+                easing = LinearEasing
+            ),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "wave_phase"
+    )
+    val waveAmp by animateFloatAsState(
+        targetValue = if (level in 3..97) {
+            if (isCharging) 5f else 2.5f
+        } else 0f,
+        animationSpec = tween(durationMillis = 400, easing = FastOutSlowInEasing),
+        label = "wave_amp"
+    )
+
+    Box(
+        modifier = Modifier
+            .width(68.dp)
+            .height(104.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val w = size.width
+            val h = size.height
+            val capW = 24.dp.toPx()
+            val capH = 7.dp.toPx()
+            val bodyTop = capH + 3.dp.toPx()
+            val bodyH = h - bodyTop
+            val corner = CornerRadius(16.dp.toPx(), 16.dp.toPx())
+
+            // Battery terminal nub at top
+            drawRoundRect(
+                color = outlineColor,
+                topLeft = Offset((w - capW) / 2f, 0f),
+                size = Size(capW, capH),
+                cornerRadius = CornerRadius(4.dp.toPx(), 4.dp.toPx())
+            )
+
+            // Inner cell shape
+            val innerPath = Path().apply {
+                addRoundRect(
+                    RoundRect(
+                        left = 2.dp.toPx(),
+                        top = bodyTop + 2.dp.toPx(),
+                        right = w - 2.dp.toPx(),
+                        bottom = h - 2.dp.toPx(),
+                        cornerRadius = CornerRadius(14.dp.toPx(), 14.dp.toPx())
+                    )
+                )
+            }
+
+            clipPath(innerPath) {
+                drawRect(
+                    color = trackColor,
+                    topLeft = Offset(0f, bodyTop),
+                    size = Size(w, bodyH)
+                )
+
+                val fillTopY = bodyTop + bodyH * (1f - animatedLevel)
+
+                // Back secondary wave for liquid depth
+                val backWave = Path().apply {
+                    moveTo(0f, h)
+                    var x = 0f
+                    while (x <= w) {
+                        val y = fillTopY + sin((x / w) * 2f * PI.toFloat() + wavePhase + 1.4f) * waveAmp
+                        lineTo(x, y)
+                        x += 4f
+                    }
+                    lineTo(w, h)
+                    close()
+                }
+                drawPath(path = backWave, color = accent.copy(alpha = 0.35f))
+
+                // Front primary wave with gentle vertical tonal gradient
+                val frontWave = Path().apply {
+                    moveTo(0f, h)
+                    var x = 0f
+                    while (x <= w) {
+                        val y = fillTopY + sin((x / w) * 2f * PI.toFloat() + wavePhase) * waveAmp
+                        lineTo(x, y)
+                        x += 4f
+                    }
+                    lineTo(w, h)
+                    close()
+                }
+                drawPath(
+                    path = frontWave,
+                    brush = Brush.verticalGradient(
+                        colors = listOf(accent, accent.copy(alpha = 0.78f)),
+                        startY = fillTopY,
+                        endY = h
+                    )
+                )
+            }
+
+            // Crisp outer frame
+            drawRoundRect(
+                color = outlineColor,
+                topLeft = Offset(1.dp.toPx(), bodyTop + 1.dp.toPx()),
+                size = Size(w - 2.dp.toPx(), bodyH - 2.dp.toPx()),
+                cornerRadius = corner,
+                style = Stroke(width = 1.75.dp.toPx())
+            )
+        }
+
+        if (isCharging) {
+            Icon(
+                imageVector = Icons.Rounded.Bolt,
+                contentDescription = "Charging",
+                tint = if (level >= 45) MaterialTheme.colorScheme.onPrimary else accent,
+                modifier = Modifier
+                    .padding(top = 10.dp)
+                    .size(28.dp)
+            )
+        }
+    }
+}
+
+@Composable
+private fun TelemetryChip(
+    icon: ImageVector,
+    label: String,
+    value: String,
+    accent: Color,
+    modifier: Modifier = Modifier
+) {
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(14.dp))
+            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f))
+            .padding(horizontal = 10.dp, vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = accent,
+                modifier = Modifier.size(14.dp)
+            )
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1
+            )
+        }
+        Text(
+            text = value,
+            style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"),
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onSurface,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+    }
+}
+
+@Composable
+private fun BatteryCurrentGraphCard(
     bat: BatteryInfo,
-    accentColor: Color,
-    wearColor: Color,
+    accent: Color,
+    history: List<Float>
+) {
+    val gridColor = MaterialTheme.colorScheme.outlineVariant
+    val isCharging = bat.status.equals("Charging", ignoreCase = true)
+
+    val signedSamples = remember(history.size, history.lastOrNull(), isCharging) {
+        if (history.isEmpty()) listOf(0f) else history.map { if (isCharging) abs(it) else -abs(it) }
+    }
+    val currentVal = signedSamples.lastOrNull() ?: 0f
+    val minVal = signedSamples.minOrNull() ?: 0f
+    val maxVal = signedSamples.maxOrNull() ?: 0f
+    val avgVal = signedSamples.average().toFloat()
+
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(24.dp),
+        color = MaterialTheme.colorScheme.surface,
+        tonalElevation = 1.dp
+    ) {
+        Column(modifier = Modifier.padding(20.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.Top
+            ) {
+                Column {
+                    Text(
+                        text = "Live current",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Medium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Text(
+                        text = bat.currentMa?.let {
+                            String.format(Locale.US, "%+.0f mA", currentVal)
+                        } ?: "N/A",
+                        style = MaterialTheme.typography.headlineSmall.copy(fontFeatureSettings = "tnum"),
+                        fontWeight = FontWeight.SemiBold,
+                        color = accent
+                    )
+                }
+                Text(
+                    text = if (isCharging) "Input" else "Drain",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+
+            Spacer(modifier = Modifier.height(14.dp))
+
+            Canvas(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(96.dp)
+            ) {
+                val w = size.width
+                val h = size.height
+                val padY = 8.dp.toPx()
+                val usableH = h - padY * 2
+
+                // Subtle dashed guide lines
+                listOf(0f, 0.5f, 1f).forEach { frac ->
+                    val y = padY + usableH * frac
+                    drawLine(
+                        color = gridColor.copy(alpha = 0.7f),
+                        start = Offset(0f, y),
+                        end = Offset(w, y),
+                        strokeWidth = 1.dp.toPx(),
+                        pathEffect = PathEffect.dashPathEffect(floatArrayOf(6f, 6f))
+                    )
+                }
+
+                val samples = if (signedSamples.size < 2) listOf(currentVal, currentVal) else signedSamples
+                val lo = samples.minOrNull() ?: 0f
+                val hi = samples.maxOrNull() ?: 0f
+                val span = (hi - lo).coerceAtLeast(100f)
+                val maxPoints = 36
+                val stepX = w / (maxPoints - 1)
+                val startIdx = (maxPoints - samples.size).coerceAtLeast(0)
+
+                val pts = samples.mapIndexed { i, v ->
+                    val norm = ((v - lo) / span).coerceIn(0f, 1f)
+                    val x = (startIdx + i) * stepX
+                    val y = padY + usableH * (1f - norm)
+                    Offset(x, y)
+                }
+
+                val linePath = Path().apply {
+                    moveTo(pts.first().x, pts.first().y)
+                    for (i in 1 until pts.size) {
+                        val prev = pts[i - 1]
+                        val curr = pts[i]
+                        val cx = (prev.x + curr.x) / 2f
+                        cubicTo(cx, prev.y, cx, curr.y, curr.x, curr.y)
+                    }
+                }
+                val fillPath = Path().apply {
+                    addPath(linePath)
+                    lineTo(pts.last().x, padY + usableH)
+                    lineTo(pts.first().x, padY + usableH)
+                    close()
+                }
+                drawPath(
+                    path = fillPath,
+                    brush = Brush.verticalGradient(
+                        colors = listOf(
+                            accent.copy(alpha = 0.22f),
+                            accent.copy(alpha = 0.0f)
+                        ),
+                        startY = padY,
+                        endY = padY + usableH
+                    )
+                )
+                drawPath(
+                    path = linePath,
+                    color = accent,
+                    style = Stroke(
+                        width = 2.5.dp.toPx(),
+                        cap = StrokeCap.Round,
+                        join = StrokeJoin.Round
+                    )
+                )
+
+                val latest = pts.last()
+                drawCircle(
+                    color = accent.copy(alpha = 0.22f),
+                    radius = 7.dp.toPx(),
+                    center = latest
+                )
+                drawCircle(
+                    color = accent,
+                    radius = 3.5.dp.toPx(),
+                    center = latest
+                )
+            }
+
+            Spacer(modifier = Modifier.height(12.dp))
+            HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant)
+            Spacer(modifier = Modifier.height(10.dp))
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                MiniStat(label = "Min", value = String.format(Locale.US, "%.0f mA", minVal))
+                MiniStat(
+                    label = "Avg",
+                    value = String.format(Locale.US, "%.0f mA", avgVal),
+                    alignment = Alignment.CenterHorizontally
+                )
+                MiniStat(
+                    label = "Max",
+                    value = String.format(Locale.US, "%.0f mA", maxVal),
+                    alignment = Alignment.End
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun MiniStat(
+    label: String,
+    value: String,
+    alignment: Alignment.Horizontal = Alignment.Start
+) {
+    Column(horizontalAlignment = alignment) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Text(
+            text = value,
+            style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
+            fontWeight = FontWeight.Medium,
+            color = MaterialTheme.colorScheme.onSurface
+        )
+    }
+}
+
+@Composable
+private fun BatteryCapacityCard(
+    bat: BatteryInfo,
+    accent: Color,
+    accentContainer: Color,
+    onAccentContainer: Color,
     designMah: Int?,
     estimatedFullMah: Int?,
     nowMah: Float?,
     healthPercent: Int?
 ) {
     val numFmt = remember { NumberFormat.getIntegerInstance(Locale.US) }
-    val trackColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f)
+    val trackColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
     val borderColor = MaterialTheme.colorScheme.outline
 
     Surface(
@@ -459,51 +779,29 @@ private fun BatteryInfoCard(
         tonalElevation = 1.dp
     ) {
         Column(modifier = Modifier.padding(20.dp)) {
-            Text(
-                text = "Info",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
-                color = accentColor
-            )
-
-            Spacer(modifier = Modifier.height(14.dp))
-
-            // 2-column Technology & Health
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(16.dp)
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                InfoMetric(
-                    label = "Technology",
-                    value = bat.technology,
-                    modifier = Modifier.weight(1f)
+                Text(
+                    text = "Capacity & health",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface
                 )
-                InfoMetric(
-                    label = "Health",
-                    value = bat.health,
-                    valueColor = if (bat.health.equals("Good", true)) {
-                        MaterialTheme.colorScheme.onSurface
-                    } else {
-                        MaterialTheme.colorScheme.error
-                    },
-                    modifier = Modifier.weight(1f)
-                )
+                if (healthPercent != null) {
+                    StateTag(
+                        text = "$healthPercent% health",
+                        containerColor = accentContainer,
+                        contentColor = onAccentContainer
+                    )
+                }
             }
 
             Spacer(modifier = Modifier.height(16.dp))
-            HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant)
-            Spacer(modifier = Modifier.height(16.dp))
 
-            Text(
-                text = "Capacity & health",
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.SemiBold,
-                color = accentColor
-            )
-
-            Spacer(modifier = Modifier.height(14.dp))
-
-            // Signature segmented capacity bar (now / full capacity / design hatched wear)
+            // Accent-matched segmented capacity blueprint bar
             val barTotal = (designMah ?: estimatedFullMah ?: 5000).toFloat().coerceAtLeast(1f)
             val fullFrac = ((estimatedFullMah?.toFloat() ?: barTotal) / barTotal).coerceIn(0f, 1f)
             val nowFrac = if (nowMah != null) {
@@ -512,117 +810,125 @@ private fun BatteryInfoCard(
                 (bat.level / 100f * fullFrac).coerceIn(0f, fullFrac)
             }
 
-            Column(modifier = Modifier.fillMaxWidth()) {
-                // Top labels
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
+            val animatedNow by animateFloatAsState(
+                targetValue = nowFrac,
+                animationSpec = spring(stiffness = Spring.StiffnessLow),
+                label = "cap_now"
+            )
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(
+                    text = nowMah?.let { "${numFmt.format(it.toInt())} mAh now" } ?: "${bat.level}% now",
+                    style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                if (estimatedFullMah != null) {
                     Text(
-                        text = nowMah?.let { "${numFmt.format(it.toInt())} mAh now" } ?: "${bat.level}% now",
+                        text = "${numFmt.format(estimatedFullMah)} mAh full",
                         style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
-                        color = MaterialTheme.colorScheme.onSurface,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
-                    if (estimatedFullMah != null) {
-                        Text(
-                            text = "${numFmt.format(estimatedFullMah)} mAh full",
-                            style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
                 }
+            }
 
-                Spacer(modifier = Modifier.height(6.dp))
+            Spacer(modifier = Modifier.height(6.dp))
 
-                Canvas(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(36.dp)
-                ) {
-                    val w = size.width
-                    val h = size.height
-                    val radius = CornerRadius(10.dp.toPx(), 10.dp.toPx())
-                    val barPath = Path().apply {
-                        addRoundRect(
-                            androidx.compose.ui.geometry.RoundRect(
-                                left = 0f,
-                                top = 0f,
-                                right = w,
-                                bottom = h,
-                                cornerRadius = radius
-                            )
+            Canvas(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(34.dp)
+            ) {
+                val w = size.width
+                val h = size.height
+                val radius = CornerRadius(10.dp.toPx(), 10.dp.toPx())
+                val barPath = Path().apply {
+                    addRoundRect(
+                        RoundRect(
+                            left = 0f,
+                            top = 0f,
+                            right = w,
+                            bottom = h,
+                            cornerRadius = radius
                         )
-                    }
-
-                    clipPath(barPath) {
-                        // Base track
-                        drawRect(color = trackColor, size = Size(w, h))
-
-                        // Current stored charge (green)
-                        val nowWidth = w * nowFrac
-                        drawRect(color = accentColor, size = Size(nowWidth, h))
-
-                        // Hatched degraded/wear region (between full capacity and design capacity)
-                        val fullX = w * fullFrac
-                        if (fullFrac < 0.995f) {
-                            drawRect(
-                                color = wearColor.copy(alpha = 0.25f),
-                                topLeft = Offset(fullX, 0f),
-                                size = Size(w - fullX, h)
-                            )
-                            val stripeStep = 8.dp.toPx()
-                            var x = fullX - h
-                            while (x < w + h) {
-                                drawLine(
-                                    color = wearColor.copy(alpha = 0.75f),
-                                    start = Offset(x, h),
-                                    end = Offset(x + h, 0f),
-                                    strokeWidth = 2.dp.toPx()
-                                )
-                                x += stripeStep
-                            }
-
-                            // Dashed divider line at full capacity
-                            drawLine(
-                                color = Color.White.copy(alpha = 0.85f),
-                                start = Offset(fullX, 0f),
-                                end = Offset(fullX, h),
-                                strokeWidth = 1.5.dp.toPx(),
-                                pathEffect = PathEffect.dashPathEffect(floatArrayOf(6f, 5f))
-                            )
-                        }
-                    }
-
-                    // Crisp outer border
-                    drawRoundRect(
-                        color = borderColor,
-                        cornerRadius = radius,
-                        style = Stroke(width = 1.dp.toPx())
                     )
                 }
 
-                if (designMah != null) {
-                    Spacer(modifier = Modifier.height(6.dp))
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.End
-                    ) {
-                        Text(
-                            text = "${numFmt.format(designMah)} mAh design",
-                            style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                clipPath(barPath) {
+                    drawRect(color = trackColor, size = Size(w, h))
+
+                    // Current stored charge (accent)
+                    val nowW = w * animatedNow
+                    drawRect(
+                        brush = Brush.horizontalGradient(
+                            colors = listOf(accent.copy(alpha = 0.85f), accent),
+                            startX = 0f,
+                            endX = nowW.coerceAtLeast(1f)
+                        ),
+                        size = Size(nowW, h)
+                    )
+
+                    // Wear zone (diagonal accent-tinted hatch)
+                    val fullX = w * fullFrac
+                    if (fullFrac < 0.995f) {
+                        drawRect(
+                            color = accent.copy(alpha = 0.08f),
+                            topLeft = Offset(fullX, 0f),
+                            size = Size(w - fullX, h)
+                        )
+                        val stripeStep = 8.dp.toPx()
+                        var x = fullX - h
+                        while (x < w + h) {
+                            drawLine(
+                                color = accent.copy(alpha = 0.42f),
+                                start = Offset(x, h),
+                                end = Offset(x + h, 0f),
+                                strokeWidth = 1.75.dp.toPx()
+                            )
+                            x += stripeStep
+                        }
+
+                        drawLine(
+                            color = accent.copy(alpha = 0.85f),
+                            start = Offset(fullX, 0f),
+                            end = Offset(fullX, h),
+                            strokeWidth = 1.5.dp.toPx(),
+                            pathEffect = PathEffect.dashPathEffect(floatArrayOf(6f, 5f))
                         )
                     }
+                }
+
+                drawRoundRect(
+                    color = borderColor.copy(alpha = 0.6f),
+                    cornerRadius = radius,
+                    style = Stroke(width = 1.dp.toPx())
+                )
+            }
+
+            if (designMah != null) {
+                Spacer(modifier = Modifier.height(6.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End
+                ) {
+                    Text(
+                        text = "${numFmt.format(designMah)} mAh design",
+                        style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 }
             }
 
             Spacer(modifier = Modifier.height(16.dp))
+            HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant)
+            Spacer(modifier = Modifier.height(14.dp))
 
-            // 2x2 Metrics Grid
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(16.dp)
@@ -633,9 +939,8 @@ private fun BatteryInfoCard(
                     modifier = Modifier.weight(1f)
                 )
                 InfoMetric(
-                    label = "Capacity (estimated)",
+                    label = "Estimated full",
                     value = estimatedFullMah?.let { "${numFmt.format(it)} mAh" } ?: "N/A",
-                    secondary = healthPercent?.let { "$it%" },
                     modifier = Modifier.weight(1f)
                 )
             }
@@ -647,8 +952,8 @@ private fun BatteryInfoCard(
                 horizontalArrangement = Arrangement.spacedBy(16.dp)
             ) {
                 InfoMetric(
-                    label = "Charge counter",
-                    value = nowMah?.let { "${numFmt.format(it.toInt())} mAh" } ?: "N/A",
+                    label = "Technology",
+                    value = bat.technology,
                     modifier = Modifier.weight(1f)
                 )
                 InfoMetric(
@@ -665,8 +970,6 @@ private fun BatteryInfoCard(
 private fun InfoMetric(
     label: String,
     value: String,
-    secondary: String? = null,
-    valueColor: Color = MaterialTheme.colorScheme.onSurface,
     modifier: Modifier = Modifier
 ) {
     Column(modifier = modifier) {
@@ -682,16 +985,9 @@ private fun InfoMetric(
             text = value,
             style = MaterialTheme.typography.bodyLarge.copy(fontFeatureSettings = "tnum"),
             fontWeight = FontWeight.Medium,
-            color = valueColor,
+            color = MaterialTheme.colorScheme.onSurface,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
-        if (secondary != null) {
-            Text(
-                text = secondary,
-                style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
     }
 }
