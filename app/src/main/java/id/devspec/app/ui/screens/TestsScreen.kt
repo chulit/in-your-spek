@@ -1,12 +1,27 @@
 package id.devspec.app.ui.screens
 
+import android.Manifest
+import android.annotation.SuppressLint
 import android.app.Activity
 import android.content.Context
+import android.content.pm.PackageManager
+import android.hardware.biometrics.BiometricManager
+import android.hardware.biometrics.BiometricPrompt
 import android.hardware.camera2.CameraManager
+import android.media.AudioAttributes
+import android.media.AudioDeviceInfo
+import android.media.AudioFormat
+import android.media.AudioManager
+import android.media.AudioRecord
+import android.media.AudioTrack
+import android.media.MediaRecorder
 import android.os.Build
+import android.os.CancellationSignal
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -25,6 +40,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -36,6 +52,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -49,13 +66,30 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import id.devspec.app.ui.components.MetricBar
 import id.devspec.app.ui.components.SectionCard
+import id.devspec.app.ui.components.SpecRow
 import id.devspec.app.ui.theme.DevSpecPrimary
 import id.devspec.app.ui.theme.DevSpecTertiary
+import id.devspec.app.ui.viewmodel.DeviceViewModel
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.util.Locale
+import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.math.sin
 
 @Composable
-fun TestsScreen() {
+fun TestsScreen(viewModel: DeviceViewModel? = null) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val batteryState = viewModel?.battery?.collectAsStateWithLifecycle()?.value
+
     var torchOn by remember { mutableStateOf(false) }
     var torchError by remember { mutableStateOf<String?>(null) }
     var displayTestOpen by remember { mutableStateOf(false) }
@@ -63,13 +97,50 @@ fun TestsScreen() {
     var lastKeyEvent by remember { mutableStateOf("Press a volume / hardware button") }
     var brightness by remember { mutableFloatStateOf(0.5f) }
 
+    var audioStatus by remember { mutableStateOf("Ready") }
+    var micTesting by remember { mutableStateOf(false) }
+    var micLevel by remember { mutableFloatStateOf(0f) }
+    var micStatus by remember { mutableStateOf("Tap to test microphone level") }
+    var biometricStatus by remember { mutableStateOf("Tap to test biometric sensor") }
+
+    val micPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) {
+            micTesting = true
+        } else {
+            micStatus = "Microphone permission denied"
+        }
+    }
+
     val activity = context as? Activity
     DisposableEffect(Unit) {
         onDispose {
             if (torchOn) setTorch(context, false)
+            micTesting = false
             activity?.window?.attributes = activity?.window?.attributes?.apply {
                 screenBrightness = -1f
             }
+        }
+    }
+
+    DisposableEffect(micTesting) {
+        if (!micTesting) return@DisposableEffect onDispose {}
+        val job = scope.launch(Dispatchers.IO) {
+            runMicMeter(
+                context = context,
+                onLevel = { lvl ->
+                    micLevel = lvl
+                    micStatus = String.format(Locale.US, "Amplitude: %.0f%%", lvl * 100f)
+                },
+                onError = { msg ->
+                    micStatus = msg
+                    micTesting = false
+                }
+            )
+        }
+        onDispose {
+            job.cancel()
         }
     }
 
@@ -113,10 +184,7 @@ fun TestsScreen() {
 
         item {
             SectionCard(title = "2. Vibrator") {
-                Button(
-                    onClick = { vibrateOnce(context) },
-                    modifier = Modifier.fillMaxWidth()
-                ) {
+                Button(onClick = { vibrateOnce(context) }, modifier = Modifier.fillMaxWidth()) {
                     Text("Pulse Vibration (300 ms)")
                 }
             }
@@ -124,10 +192,7 @@ fun TestsScreen() {
 
         item {
             SectionCard(title = "3. Display Dead-Pixel Test") {
-                Button(
-                    onClick = { displayTestOpen = true },
-                    modifier = Modifier.fillMaxWidth()
-                ) {
+                Button(onClick = { displayTestOpen = true }, modifier = Modifier.fillMaxWidth()) {
                     Text("Start Fullscreen Color Test")
                 }
             }
@@ -135,10 +200,7 @@ fun TestsScreen() {
 
         item {
             SectionCard(title = "4. Multitouch Test") {
-                Button(
-                    onClick = { multitouchOpen = true },
-                    modifier = Modifier.fillMaxWidth()
-                ) {
+                Button(onClick = { multitouchOpen = true }, modifier = Modifier.fillMaxWidth()) {
                     Text("Open Touch Canvas")
                 }
             }
@@ -166,11 +228,117 @@ fun TestsScreen() {
                         }
                     }
                 )
+            }
+        }
+
+        item {
+            SectionCard(title = "7. Charging Test (Stage 2)") {
+                SpecRow("Status", batteryState?.status ?: "N/A")
+                SpecRow("Source", batteryState?.plugged ?: "N/A")
+                SpecRow(
+                    "Current",
+                    batteryState?.currentMa?.let { String.format(Locale.US, "%.0f mA", it) } ?: "N/A"
+                )
+                SpecRow(
+                    "Power",
+                    batteryState?.powerWatts?.let { String.format(Locale.US, "%.2f W", it) } ?: "N/A",
+                    showDivider = false
+                )
+            }
+        }
+
+        item {
+            SectionCard(title = "8–10. Speakers, Earpiece & Headset (Stage 2)") {
+                val headsetConnected = remember { isHeadsetConnected(context) }
+                SpecRow(
+                    "Headset Detected",
+                    if (headsetConnected) "Connected" else "None",
+                    valueColor = if (headsetConnected) DevSpecTertiary else MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(
+                        onClick = {
+                            audioStatus = "Playing 880 Hz on speaker..."
+                            scope.launch(Dispatchers.IO) {
+                                playTone(context, earpiece = false)
+                                audioStatus = "Speaker test done"
+                            }
+                        },
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Text("Speaker")
+                    }
+                    OutlinedButton(
+                        onClick = {
+                            audioStatus = "Playing tone on earpiece..."
+                            scope.launch(Dispatchers.IO) {
+                                playTone(context, earpiece = true)
+                                audioStatus = "Earpiece test done"
+                            }
+                        },
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Text("Earpiece")
+                    }
+                }
+                Spacer(modifier = Modifier.height(6.dp))
                 Text(
-                    text = "Resets to system brightness when leaving this screen.",
+                    text = audioStatus,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
+            }
+        }
+
+        item {
+            SectionCard(title = "11. Microphone Test (Stage 2)") {
+                MetricBar(
+                    label = micStatus,
+                    valueText = if (micTesting) "LIVE" else "IDLE",
+                    progress = micLevel,
+                    color = DevSpecTertiary
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                Button(
+                    onClick = {
+                        if (micTesting) {
+                            micTesting = false
+                            micLevel = 0f
+                            micStatus = "Stopped"
+                        } else if (ContextCompat.checkSelfPermission(
+                                context,
+                                Manifest.permission.RECORD_AUDIO
+                            ) == PackageManager.PERMISSION_GRANTED
+                        ) {
+                            micTesting = true
+                        } else {
+                            micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(if (micTesting) "Stop Mic Test" else "Start Mic Test")
+                }
+            }
+        }
+
+        item {
+            SectionCard(title = "12. Biometric Scanner Test (Stage 2)") {
+                Text(
+                    text = biometricStatus,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                Button(
+                    onClick = {
+                        triggerBiometricTest(context) { status -> biometricStatus = status }
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text("Test Biometrics")
+                }
             }
         }
     }
@@ -280,4 +448,162 @@ private fun vibrateOnce(context: Context) {
             vibrator.vibrate(300L)
         }
     }
+}
+
+private fun isHeadsetConnected(context: Context): Boolean = runCatching {
+    val am = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+    am.getDevices(AudioManager.GET_DEVICES_OUTPUTS).any { dev ->
+        dev.type == AudioDeviceInfo.TYPE_WIRED_HEADSET ||
+            dev.type == AudioDeviceInfo.TYPE_WIRED_HEADPHONES ||
+            dev.type == AudioDeviceInfo.TYPE_BLUETOOTH_A2DP ||
+            dev.type == AudioDeviceInfo.TYPE_USB_HEADSET
+    }
+}.getOrDefault(false)
+
+@Suppress("DEPRECATION")
+private fun playTone(context: Context, earpiece: Boolean) {
+    runCatching {
+        val am = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+        val oldMode = am.mode
+        val oldSpeaker = am.isSpeakerphoneOn
+        if (earpiece) {
+            am.mode = AudioManager.MODE_IN_COMMUNICATION
+            am.isSpeakerphoneOn = false
+        }
+
+        val sampleRate = 44100
+        val durationSec = 0.6
+        val numSamples = (sampleRate * durationSec).toInt()
+        val buffer = ShortArray(numSamples)
+        val freqHz = if (earpiece) 520.0 else 880.0
+        for (i in 0 until numSamples) {
+            buffer[i] = (sin(2.0 * PI * i * freqHz / sampleRate) * Short.MAX_VALUE * 0.4).toInt().toShort()
+        }
+
+        val usage = if (earpiece) AudioAttributes.USAGE_VOICE_COMMUNICATION else AudioAttributes.USAGE_MEDIA
+        val track = AudioTrack.Builder()
+            .setAudioAttributes(
+                AudioAttributes.Builder()
+                    .setUsage(usage)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
+                    .build()
+            )
+            .setAudioFormat(
+                AudioFormat.Builder()
+                    .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+                    .setSampleRate(sampleRate)
+                    .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
+                    .build()
+            )
+            .setBufferSizeInBytes(buffer.size * 2)
+            .setTransferMode(AudioTrack.MODE_STATIC)
+            .build()
+
+        track.write(buffer, 0, buffer.size)
+        track.play()
+        Thread.sleep((durationSec * 1000).toLong() + 100L)
+        track.stop()
+        track.release()
+
+        if (earpiece) {
+            am.mode = oldMode
+            am.isSpeakerphoneOn = oldSpeaker
+        }
+    }
+}
+
+@SuppressLint("MissingPermission")
+private suspend fun runMicMeter(
+    context: Context,
+    onLevel: (Float) -> Unit,
+    onError: (String) -> Unit
+) = withContext(Dispatchers.IO) {
+    val sampleRate = 16000
+    val minBuf = AudioRecord.getMinBufferSize(
+        sampleRate,
+        AudioFormat.CHANNEL_IN_MONO,
+        AudioFormat.ENCODING_PCM_16BIT
+    )
+    if (minBuf <= 0) {
+        onError("AudioRecord unavailable on this device")
+        return@withContext
+    }
+
+    val recorder = runCatching {
+        AudioRecord(
+            MediaRecorder.AudioSource.MIC,
+            sampleRate,
+            AudioFormat.CHANNEL_IN_MONO,
+            AudioFormat.ENCODING_PCM_16BIT,
+            minBuf
+        )
+    }.getOrNull()
+
+    if (recorder == null || recorder.state != AudioRecord.STATE_INITIALIZED) {
+        onError("Failed to initialize microphone")
+        return@withContext
+    }
+
+    val buf = ShortArray(minBuf)
+    try {
+        recorder.startRecording()
+        while (isActive) {
+            val read = recorder.read(buf, 0, buf.size)
+            if (read > 0) {
+                var peak = 0
+                for (i in 0 until read) {
+                    val v = abs(buf[i].toInt())
+                    if (v > peak) peak = v
+                }
+                val normalized = (peak / 20_000f).coerceIn(0f, 1f)
+                withContext(Dispatchers.Main) { onLevel(normalized) }
+            }
+            delay(80L)
+        }
+    } catch (e: Exception) {
+        onError(e.message ?: "Mic read error")
+    } finally {
+        runCatching { recorder.stop() }
+        runCatching { recorder.release() }
+    }
+}
+
+private fun triggerBiometricTest(context: Context, onResult: (String) -> Unit) {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) {
+        onResult("BiometricPrompt requires Android 9+ (API 28)")
+        return
+    }
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+        val bm = context.getSystemService(BiometricManager::class.java)
+        val status = bm?.canAuthenticate()
+        if (status != BiometricManager.BIOMETRIC_SUCCESS) {
+            onResult("Biometrics unavailable or not enrolled (code $status)")
+            return
+        }
+    }
+    val prompt = BiometricPrompt.Builder(context)
+        .setTitle("DevSpec Biometric Test")
+        .setSubtitle("Verify fingerprint / face scanner")
+        .setNegativeButton("Cancel", context.mainExecutor) { _, _ ->
+            onResult("Test cancelled")
+        }
+        .build()
+
+    prompt.authenticate(
+        CancellationSignal(),
+        context.mainExecutor,
+        object : BiometricPrompt.AuthenticationCallback() {
+            override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult?) {
+                onResult("PASS — Biometric authentication succeeded")
+            }
+
+            override fun onAuthenticationFailed() {
+                onResult("Unrecognized biometric — try again")
+            }
+
+            override fun onAuthenticationError(errorCode: Int, errString: CharSequence?) {
+                onResult("Error ($errorCode): $errString")
+            }
+        }
+    )
 }

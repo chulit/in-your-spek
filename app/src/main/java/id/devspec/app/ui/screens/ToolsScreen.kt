@@ -1,0 +1,269 @@
+package id.devspec.app.ui.screens
+
+import android.Manifest
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Build
+import android.provider.Settings
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.material3.Button
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import id.devspec.app.data.util.DeviceFormatters
+import id.devspec.app.service.FloatingMonitorService
+import id.devspec.app.ui.components.SectionCard
+import id.devspec.app.ui.components.SpecRow
+import id.devspec.app.ui.theme.DevSpecError
+import id.devspec.app.ui.theme.DevSpecTertiary
+import id.devspec.app.ui.viewmodel.DeviceViewModel
+import java.util.Locale
+
+@Composable
+fun ToolsScreen(viewModel: DeviceViewModel) {
+    val context = LocalContext.current
+    val batterySummary by viewModel.batteryMonitorSummary.collectAsStateWithLifecycle()
+    val usbDevices by viewModel.usbDevices.collectAsStateWithLifecycle()
+    val wifiScans by viewModel.wifiScans.collectAsStateWithLifecycle()
+    val integrity by viewModel.integrityReport.collectAsStateWithLifecycle()
+
+    var monitorActive by remember { mutableStateOf(FloatingMonitorService.isRunning) }
+    var locationGranted by remember {
+        mutableStateOf(
+            ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) ==
+                PackageManager.PERMISSION_GRANTED
+        )
+    }
+
+    val notificationLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { _ ->
+        if (Settings.canDrawOverlays(context)) {
+            FloatingMonitorService.start(context)
+            monitorActive = true
+        }
+    }
+
+    val locationLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        locationGranted = granted
+        if (granted) viewModel.refreshWifiScan()
+    }
+
+    LaunchedEffect(Unit) {
+        viewModel.refreshToolsData(isScreenOn = true)
+    }
+
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        item {
+            SectionCard(
+                title = "Floating Monitor (Overlay)",
+                trailing = if (monitorActive) "ACTIVE" else "OFF"
+            ) {
+                Text(
+                    text = "Draggable always-on-top window showing live CPU peak clock, RAM %, battery %, temp, and wattage over other apps.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(modifier = Modifier.height(10.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(if (monitorActive) "Stop Overlay" else "Start Overlay")
+                    Switch(
+                        checked = monitorActive,
+                        onCheckedChange = { enable ->
+                            if (enable) {
+                                if (!Settings.canDrawOverlays(context)) {
+                                    val intent = Intent(
+                                        Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                                        Uri.parse("package:${context.packageName}")
+                                    )
+                                    context.startActivity(intent)
+                                    monitorActive = false
+                                } else {
+                                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                                        ContextCompat.checkSelfPermission(
+                                            context,
+                                            Manifest.permission.POST_NOTIFICATIONS
+                                        ) != PackageManager.PERMISSION_GRANTED
+                                    ) {
+                                        notificationLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                    } else {
+                                        FloatingMonitorService.start(context)
+                                        monitorActive = true
+                                    }
+                                }
+                            } else {
+                                FloatingMonitorService.stop(context)
+                                monitorActive = false
+                            }
+                        }
+                    )
+                }
+            }
+        }
+
+        item {
+            SectionCard(
+                title = "Battery Monitor 2 (History & SOT)",
+                trailing = "${batterySummary?.samples?.size ?: 0} samples"
+            ) {
+                val summary = batterySummary
+                SpecRow(
+                    "Est. Screen-On",
+                    DeviceFormatters.formatDuration(summary?.estimatedScreenOnMs ?: 0L)
+                )
+                SpecRow(
+                    "Est. Screen-Off",
+                    DeviceFormatters.formatDuration(summary?.estimatedScreenOffMs ?: 0L)
+                )
+                SpecRow(
+                    "Drain Rate",
+                    summary?.drainPerHourPercent?.let { String.format(Locale.US, "%.1f %%/hr", it) }
+                        ?: "Collecting...",
+                    showDivider = false
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(
+                        onClick = { viewModel.refreshToolsData(isScreenOn = true) },
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Text("Log Sample")
+                    }
+                    OutlinedButton(
+                        onClick = { viewModel.clearBatteryHistory() },
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Text("Clear")
+                    }
+                }
+            }
+        }
+
+        item {
+            SectionCard(title = "Integrity Check") {
+                val rep = integrity
+                if (rep == null) {
+                    Text("Loading...", style = MaterialTheme.typography.bodySmall)
+                } else {
+                    SpecRow(
+                        "Root Binary",
+                        if (rep.isRooted) "Detected" else "Clean",
+                        valueColor = if (rep.isRooted) DevSpecError else DevSpecTertiary
+                    )
+                    SpecRow("Emulator", if (rep.isEmulator) "Yes" else "No")
+                    SpecRow("Debuggable Build", if (rep.isDebuggableBuild) "Yes" else "No")
+                    SpecRow("Verified Boot", rep.verifiedBootState)
+                    SpecRow("Bootloader", rep.bootloaderStatus)
+                    SpecRow("Build Tags", rep.buildTags, showDivider = false)
+                }
+            }
+        }
+
+        item {
+            SectionCard(title = "USB Accessories Check", trailing = "${usbDevices.size} found") {
+                if (usbDevices.isEmpty()) {
+                    Text(
+                        text = "No USB host devices currently attached.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                } else {
+                    usbDevices.forEachIndexed { idx, dev ->
+                        SpecRow(
+                            label = dev.productName,
+                            value = "${dev.manufacturerName}\nVID:${dev.vendorId.toString(16).uppercase()} PID:${dev.productId.toString(16).uppercase()}",
+                            showDivider = idx < usbDevices.lastIndex
+                        )
+                    }
+                }
+            }
+        }
+
+        item {
+            SectionCard(title = "Wi-Fi Scan", trailing = "${wifiScans.size} APs") {
+                if (!locationGranted) {
+                    Text(
+                        text = "Android requires Location permission to read nearby Wi-Fi scan results.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Button(
+                        onClick = { locationLauncher.launch(Manifest.permission.ACCESS_FINE_LOCATION) },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("Grant Location & Scan")
+                    }
+                } else {
+                    Button(
+                        onClick = { viewModel.refreshWifiScan() },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("Refresh Wi-Fi Scan")
+                    }
+                    Spacer(modifier = Modifier.height(8.dp))
+                    if (wifiScans.isEmpty()) {
+                        Text(
+                            text = "No scan results available yet.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    } else {
+                        wifiScans.take(10).forEachIndexed { idx, ap ->
+                            SpecRow(
+                                label = ap.ssid,
+                                value = "${ap.rssiDbm} dBm • ${ap.frequencyMhz} MHz",
+                                showDivider = idx < wifiScans.take(10).lastIndex
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        item {
+            SectionCard(title = "Home Screen Widget") {
+                Text(
+                    text = "Long-press your home screen → Widgets → DevSpec to pin live battery, RAM, and storage stats.",
+                    style = MaterialTheme.typography.bodySmall,
+                    fontFamily = FontFamily.Default,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+    }
+}

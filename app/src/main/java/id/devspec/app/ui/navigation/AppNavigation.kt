@@ -39,6 +39,7 @@ import id.devspec.app.ui.screens.NetworkScreen
 import id.devspec.app.ui.screens.SensorsScreen
 import id.devspec.app.ui.screens.SystemScreen
 import id.devspec.app.ui.screens.TestsScreen
+import id.devspec.app.ui.screens.ToolsScreen
 import id.devspec.app.ui.viewmodel.DeviceViewModel
 
 enum class DevSpecRoute(val route: String, val title: String, val icon: ImageVector? = null) {
@@ -52,7 +53,8 @@ enum class DevSpecRoute(val route: String, val title: String, val icon: ImageVec
     SENSORS("sensors", "Sensors"),
     APPS("apps", "Apps"),
     BENCHMARKS("benchmarks", "Benchmarks"),
-    TESTS("tests", "Hardware Tests")
+    TESTS("tests", "Hardware Tests"),
+    TOOLS("tools", "Pro Tools")
 }
 
 private val bottomTabs = listOf(
@@ -136,7 +138,8 @@ fun DevSpecNavHost(viewModel: DeviceViewModel) {
             composable(DevSpecRoute.SENSORS.route) { SensorsScreen(viewModel) }
             composable(DevSpecRoute.APPS.route) { AppsScreen(viewModel) }
             composable(DevSpecRoute.BENCHMARKS.route) { BenchmarksScreen(viewModel) }
-            composable(DevSpecRoute.TESTS.route) { TestsScreen() }
+            composable(DevSpecRoute.TESTS.route) { TestsScreen(viewModel) }
+            composable(DevSpecRoute.TOOLS.route) { ToolsScreen(viewModel) }
         }
     }
 }

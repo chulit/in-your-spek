@@ -21,6 +21,7 @@ import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Sensors
 import androidx.compose.material.icons.filled.Speed
+import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.Wifi
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -43,12 +44,13 @@ private data class MenuEntry(
 )
 
 private val menuEntries = listOf(
+    MenuEntry(DevSpecRoute.TOOLS, "Pro Tools", "Floating monitor, Battery Monitor 2, USB, Wi-Fi & Integrity", Icons.Default.Tune),
     MenuEntry(DevSpecRoute.NETWORK, "Network", "Wi-Fi, cellular, IPv4 & IPv6 addresses", Icons.Default.Wifi),
     MenuEntry(DevSpecRoute.CAMERA, "Camera", "Camera2 API sensors, aperture, ISO & RAW", Icons.Default.CameraAlt),
     MenuEntry(DevSpecRoute.SENSORS, "Sensors", "All device sensors & live waveform graph", Icons.Default.Sensors),
     MenuEntry(DevSpecRoute.APPS, "Apps & Permissions", "Inspect installed packages and permissions", Icons.Default.Apps),
     MenuEntry(DevSpecRoute.BENCHMARKS, "Benchmarks", "Local CPU, RAM & storage speed tests", Icons.Default.Speed),
-    MenuEntry(DevSpecRoute.TESTS, "Hardware Tests", "Torch, vibrator, display, multitouch & keys", Icons.Default.Build)
+    MenuEntry(DevSpecRoute.TESTS, "Hardware Tests", "12 tests: torch, audio, mic, biometrics, touch & more", Icons.Default.Build)
 )
 
 @Composable

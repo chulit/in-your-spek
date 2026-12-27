@@ -4,22 +4,28 @@ import android.content.Context
 import android.os.Build
 import id.devspec.app.data.datasource.AppsDataSource
 import id.devspec.app.data.datasource.BatteryDataSource
+import id.devspec.app.data.datasource.BatteryHistoryDb
 import id.devspec.app.data.datasource.BenchmarkEngine
 import id.devspec.app.data.datasource.CameraDataSource
 import id.devspec.app.data.datasource.CpuAndSystemDataSource
 import id.devspec.app.data.datasource.NetworkDataSource
 import id.devspec.app.data.datasource.SensorDataSource
+import id.devspec.app.data.datasource.ToolsDataSource
 import id.devspec.app.data.model.AppItem
 import id.devspec.app.data.model.BatteryInfo
+import id.devspec.app.data.model.BatteryMonitorSummary
 import id.devspec.app.data.model.BenchmarkResult
 import id.devspec.app.data.model.BenchmarkStage
 import id.devspec.app.data.model.CameraDeviceInfo
 import id.devspec.app.data.model.DashboardSnapshot
 import id.devspec.app.data.model.HardwareInfo
+import id.devspec.app.data.model.IntegrityReport
 import id.devspec.app.data.model.NetworkInfo
 import id.devspec.app.data.model.SensorItem
 import id.devspec.app.data.model.SensorLiveReading
 import id.devspec.app.data.model.SystemInfo
+import id.devspec.app.data.model.UsbDeviceEntry
+import id.devspec.app.data.model.WifiScanEntry
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
@@ -39,6 +45,8 @@ class DeviceRepository(context: Context) {
     private val sensors = SensorDataSource(appContext)
     private val apps = AppsDataSource(appContext)
     private val benchmarkEngine = BenchmarkEngine(appContext)
+    private val batteryDb = BatteryHistoryDb(appContext)
+    private val tools = ToolsDataSource(appContext, cpuAndSystem)
 
     fun observeDashboard(intervalMs: Long = 1500L): Flow<DashboardSnapshot> = flow {
         while (currentCoroutineContext().isActive) {
@@ -108,4 +116,34 @@ class DeviceRepository(context: Context) {
 
     suspend fun runBenchmarks(onStage: (BenchmarkStage) -> Unit): BenchmarkResult =
         benchmarkEngine.runAll(onStage)
+
+    suspend fun recordBatterySampleNow(isScreenOn: Boolean) = withContext(Dispatchers.IO) {
+        val bat = battery.readBatteryInfo()
+        batteryDb.recordSample(
+            level = bat.level,
+            tempC = bat.temperatureC,
+            isCharging = bat.status == "Charging" || bat.status == "Full",
+            isScreenOn = isScreenOn
+        )
+    }
+
+    suspend fun getBatteryMonitorSummary(): BatteryMonitorSummary = withContext(Dispatchers.IO) {
+        batteryDb.getSummary()
+    }
+
+    suspend fun clearBatteryHistory() = withContext(Dispatchers.IO) {
+        batteryDb.clearAll()
+    }
+
+    suspend fun getUsbDevices(): List<UsbDeviceEntry> = withContext(Dispatchers.IO) {
+        tools.listUsbDevices()
+    }
+
+    suspend fun getWifiScanResults(): List<WifiScanEntry> = withContext(Dispatchers.IO) {
+        tools.readWifiScanResults()
+    }
+
+    suspend fun getIntegrityReport(): IntegrityReport = withContext(Dispatchers.IO) {
+        tools.getIntegrityReport()
+    }
 }

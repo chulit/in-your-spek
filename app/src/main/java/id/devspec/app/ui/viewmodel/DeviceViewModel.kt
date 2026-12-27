@@ -5,15 +5,19 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import id.devspec.app.data.model.AppItem
 import id.devspec.app.data.model.BatteryInfo
+import id.devspec.app.data.model.BatteryMonitorSummary
 import id.devspec.app.data.model.BenchmarkResult
 import id.devspec.app.data.model.BenchmarkStage
 import id.devspec.app.data.model.CameraDeviceInfo
 import id.devspec.app.data.model.DashboardSnapshot
 import id.devspec.app.data.model.HardwareInfo
+import id.devspec.app.data.model.IntegrityReport
 import id.devspec.app.data.model.NetworkInfo
 import id.devspec.app.data.model.SensorItem
 import id.devspec.app.data.model.SensorLiveReading
 import id.devspec.app.data.model.SystemInfo
+import id.devspec.app.data.model.UsbDeviceEntry
+import id.devspec.app.data.model.WifiScanEntry
 import id.devspec.app.data.repository.DeviceRepository
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -123,6 +127,41 @@ class DeviceViewModel(private val repository: DeviceRepository) : ViewModel() {
                 _benchmarkStage.value = BenchmarkStage.ERROR
                 _benchmarkError.value = err.message ?: "Benchmark failed"
             }
+        }
+    }
+
+    private val _batteryMonitorSummary = MutableStateFlow<BatteryMonitorSummary?>(null)
+    val batteryMonitorSummary: StateFlow<BatteryMonitorSummary?> = _batteryMonitorSummary.asStateFlow()
+
+    private val _usbDevices = MutableStateFlow<List<UsbDeviceEntry>>(emptyList())
+    val usbDevices: StateFlow<List<UsbDeviceEntry>> = _usbDevices.asStateFlow()
+
+    private val _wifiScans = MutableStateFlow<List<WifiScanEntry>>(emptyList())
+    val wifiScans: StateFlow<List<WifiScanEntry>> = _wifiScans.asStateFlow()
+
+    private val _integrityReport = MutableStateFlow<IntegrityReport?>(null)
+    val integrityReport: StateFlow<IntegrityReport?> = _integrityReport.asStateFlow()
+
+    fun refreshToolsData(isScreenOn: Boolean = true) {
+        viewModelScope.launch {
+            repository.recordBatterySampleNow(isScreenOn)
+            _batteryMonitorSummary.value = repository.getBatteryMonitorSummary()
+            _usbDevices.value = repository.getUsbDevices()
+            _wifiScans.value = repository.getWifiScanResults()
+            _integrityReport.value = repository.getIntegrityReport()
+        }
+    }
+
+    fun refreshWifiScan() {
+        viewModelScope.launch {
+            _wifiScans.value = repository.getWifiScanResults()
+        }
+    }
+
+    fun clearBatteryHistory() {
+        viewModelScope.launch {
+            repository.clearBatteryHistory()
+            _batteryMonitorSummary.value = repository.getBatteryMonitorSummary()
         }
     }
 
