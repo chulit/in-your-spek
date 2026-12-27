@@ -2,6 +2,7 @@ package id.devspec.app.ui.screens
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -9,6 +10,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material3.Button
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -53,7 +55,7 @@ fun BenchmarksScreen(viewModel: DeviceViewModel) {
                     enabled = !isRunning,
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Text(if (isRunning) "Running..." else "Run Benchmarks")
+                    Text(if (isRunning) "Running..." else "Run All Benchmarks")
                 }
                 if (isRunning) {
                     Spacer(modifier = Modifier.height(12.dp))
@@ -61,10 +63,10 @@ fun BenchmarksScreen(viewModel: DeviceViewModel) {
                     Spacer(modifier = Modifier.height(6.dp))
                     Text(
                         text = when (stage) {
-                            BenchmarkStage.CPU_SINGLE -> "Stage 1/4: CPU Single-Thread"
-                            BenchmarkStage.CPU_MULTI -> "Stage 2/4: CPU Multi-Thread"
-                            BenchmarkStage.MEMORY -> "Stage 3/4: Memory Bandwidth"
-                            BenchmarkStage.STORAGE -> "Stage 4/4: Storage Read/Write (32 MB)"
+                            BenchmarkStage.CPU_SINGLE -> "Running: CPU Single-Thread"
+                            BenchmarkStage.CPU_MULTI -> "Running: CPU Multi-Thread"
+                            BenchmarkStage.MEMORY -> "Running: Memory Bandwidth"
+                            BenchmarkStage.STORAGE -> "Running: Storage Read/Write (32 MB)"
                             else -> "Running..."
                         },
                         style = MaterialTheme.typography.labelMedium,
@@ -74,6 +76,50 @@ fun BenchmarksScreen(viewModel: DeviceViewModel) {
                 error?.let {
                     Spacer(modifier = Modifier.height(8.dp))
                     Text(text = it, color = DevSpecError, style = MaterialTheme.typography.bodySmall)
+                }
+            }
+        }
+
+        item {
+            SectionCard(title = "Benchmark Labs (Individual Tests)") {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    OutlinedButton(
+                        onClick = { viewModel.runSingleBenchmark(BenchmarkStage.CPU_SINGLE) },
+                        enabled = !isRunning,
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Text("CPU 1T")
+                    }
+                    OutlinedButton(
+                        onClick = { viewModel.runSingleBenchmark(BenchmarkStage.CPU_MULTI) },
+                        enabled = !isRunning,
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Text("CPU MT")
+                    }
+                }
+                Spacer(modifier = Modifier.height(8.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    OutlinedButton(
+                        onClick = { viewModel.runSingleBenchmark(BenchmarkStage.MEMORY) },
+                        enabled = !isRunning,
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Text("RAM")
+                    }
+                    OutlinedButton(
+                        onClick = { viewModel.runSingleBenchmark(BenchmarkStage.STORAGE) },
+                        enabled = !isRunning,
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Text("Storage")
+                    }
                 }
             }
         }

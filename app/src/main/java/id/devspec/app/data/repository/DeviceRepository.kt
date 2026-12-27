@@ -119,6 +119,14 @@ class DeviceRepository(context: Context) {
     suspend fun runBenchmarks(onStage: (BenchmarkStage) -> Unit): BenchmarkResult =
         benchmarkEngine.runAll(onStage)
 
+    suspend fun runCpuSingleBenchmark(): Int = benchmarkEngine.runCpuSingleOnly()
+
+    suspend fun runCpuMultiBenchmark(): Int = benchmarkEngine.runCpuMultiOnly()
+
+    suspend fun runMemoryBenchmarkOnly(): Int = benchmarkEngine.runMemoryOnly()
+
+    suspend fun runStorageBenchmarkOnly(): Pair<Float, Float> = benchmarkEngine.runStorageOnly()
+
     suspend fun recordBatterySampleNow(isScreenOn: Boolean) = withContext(Dispatchers.IO) {
         val bat = battery.readBatteryInfo()
         batteryDb.recordSample(

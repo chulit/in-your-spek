@@ -132,6 +132,47 @@ class DeviceViewModel(private val repository: DeviceRepository) : ViewModel() {
         }
     }
 
+    fun runSingleBenchmark(stage: BenchmarkStage) {
+        if (benchmarkJob?.isActive == true) return
+        _benchmarkError.value = null
+        benchmarkJob = viewModelScope.launch {
+            val start = System.nanoTime()
+            _benchmarkStage.value = stage
+            val prev = _benchmarkResult.value ?: BenchmarkResult(0, 0, 0, 0f, 0f, 0L)
+            runCatching {
+                when (stage) {
+                    BenchmarkStage.CPU_SINGLE -> prev.copy(
+                        cpuSingleScore = repository.runCpuSingleBenchmark(),
+                        totalDurationMs = (System.nanoTime() - start) / 1_000_000L
+                    )
+                    BenchmarkStage.CPU_MULTI -> prev.copy(
+                        cpuMultiScore = repository.runCpuMultiBenchmark(),
+                        totalDurationMs = (System.nanoTime() - start) / 1_000_000L
+                    )
+                    BenchmarkStage.MEMORY -> prev.copy(
+                        memoryScoreMbPerSec = repository.runMemoryBenchmarkOnly(),
+                        totalDurationMs = (System.nanoTime() - start) / 1_000_000L
+                    )
+                    BenchmarkStage.STORAGE -> {
+                        val (w, r) = repository.runStorageBenchmarkOnly()
+                        prev.copy(
+                            storageWriteMbPerSec = w,
+                            storageReadMbPerSec = r,
+                            totalDurationMs = (System.nanoTime() - start) / 1_000_000L
+                        )
+                    }
+                    else -> prev
+                }
+            }.onSuccess { updated ->
+                _benchmarkResult.value = updated
+                _benchmarkStage.value = BenchmarkStage.DONE
+            }.onFailure { err ->
+                _benchmarkStage.value = BenchmarkStage.ERROR
+                _benchmarkError.value = err.message ?: "Benchmark failed"
+            }
+        }
+    }
+
     private val _batteryMonitorSummary = MutableStateFlow<BatteryMonitorSummary?>(null)
     val batteryMonitorSummary: StateFlow<BatteryMonitorSummary?> = _batteryMonitorSummary.asStateFlow()
 

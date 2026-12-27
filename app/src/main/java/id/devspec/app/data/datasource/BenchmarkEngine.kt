@@ -51,6 +51,30 @@ class BenchmarkEngine(private val context: Context) {
         )
     }
 
+    suspend fun runCpuSingleOnly(): Int = withContext(Dispatchers.Default) {
+        runCpuWork(iterations = 180_000)
+    }
+
+    suspend fun runCpuMultiOnly(): Int = coroutineScope {
+        val threads = Runtime.getRuntime().availableProcessors().coerceIn(2, 8)
+        withContext(Dispatchers.Default) {
+            val start = System.nanoTime()
+            (0 until threads).map {
+                async { runCpuRaw(iterations = 120_000) }
+            }.awaitAll()
+            val elapsedMs = ((System.nanoTime() - start) / 1_000_000.0).coerceAtLeast(1.0)
+            ((threads * 120_000.0) / elapsedMs).toInt()
+        }
+    }
+
+    suspend fun runMemoryOnly(): Int = withContext(Dispatchers.Default) {
+        runMemoryBenchmark()
+    }
+
+    suspend fun runStorageOnly(): Pair<Float, Float> = withContext(Dispatchers.IO) {
+        runStorageBenchmark()
+    }
+
     private fun runCpuWork(iterations: Int): Int {
         val start = System.nanoTime()
         runCpuRaw(iterations)

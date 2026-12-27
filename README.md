@@ -5,7 +5,7 @@ Native Android hardware & system diagnostics app built with **Kotlin** and **Jet
 ## Features
 
 ### Core Monitoring & Specs
-- **Dashboard:** Live CPU per-core frequencies, RAM & internal storage bars, battery status/temperature/power draw, uptime vs deep sleep, and **Share Device Report**.
+- **Dashboard:** Live CPU per-core frequencies, RAM & internal storage bars, battery status/temperature/power draw, uptime vs deep sleep, and **Share Text / JSON Report**.
 - **Hardware:** SoC/platform, board, architecture, ABIs, frequency range, OpenGL ES, display resolution/DPI/refresh rate/size, memory, storage, and hardware feature flags.
 - **System:** Device identity, Android version, API level, security patch, build ID, bootloader, baseband/radio, kernel, ART runtime, and basic root/emulator check.
 - **Battery:** Live charge level, status, health, plugged source, voltage, current (mA), power (W), temperature, technology, charge counter, estimated capacity, and cycle count (Android 14+).
@@ -13,7 +13,7 @@ Native Android hardware & system diagnostics app built with **Kotlin** and **Jet
 - **Camera:** Camera2 API sensor specs (megapixels, pixel array, aperture, focal length, ISO range, RAW capability, flash, hardware level).
 - **Sensors:** Full sensor list + live multi-axis waveform chart rendered with Compose `Canvas`.
 - **Apps & Permissions:** Searchable installed apps list (User/All filter) with requested permissions inspector dialog.
-- **Benchmarks:** Local CPU single/multi-thread, memory copy bandwidth, and sequential 32 MB storage read/write benchmark.
+- **Benchmarks & Benchmark Labs:** Full suite or individual CPU 1T/MT, RAM copy, and sequential 32 MB storage read/write benchmarks.
 
 ### Hardware Tests (12 Tests)
 1. Flashlight (torch toggle)
@@ -38,6 +38,8 @@ Native Android hardware & system diagnostics app built with **Kotlin** and **Jet
 - **Wi-Fi Scan:** Nearby access points with RSSI and frequency.
 - **Bluetooth Paired Devices:** Bonded Classic/BLE/Dual devices list.
 - **GPS Tools:** GPS/network provider status, latitude, longitude, and accuracy.
+- **Appearance Settings:** Persistent **Dark Mode** and Material You **Dynamic Color** toggles (in **More → Appearance**).
+- **GitHub Actions CI:** Automatic unit test + debug APK build workflow (`.github/workflows/android.yml`) uploading `devspec-debug-apk` artifacts.
 
 ## Tech Stack
 - **Language:** Kotlin `2.0.21`
