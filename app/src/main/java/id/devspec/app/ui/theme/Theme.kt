@@ -11,24 +11,33 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 
 private val DarkColors = darkColorScheme(
-    primary = DevSpecPrimary,
+    primary = Color(0xFF38BDF8),
     onPrimary = Color(0xFF041C2B),
-    secondary = DevSpecSecondary,
-    tertiary = DevSpecTertiary,
-    background = DevSpecBg,
-    onBackground = DevSpecTextPrimary,
-    surface = DevSpecSurface,
-    onSurface = DevSpecTextPrimary,
-    surfaceVariant = DevSpecSurfaceVariant,
-    onSurfaceVariant = DevSpecTextSecondary,
-    outline = DevSpecOutline,
-    error = DevSpecError
+    secondary = Color(0xFF818CF8),
+    tertiary = Color(0xFF10B981),
+    background = Color(0xFF0B0F17),
+    onBackground = Color(0xFFF1F5F9),
+    surface = Color(0xFF131926),
+    onSurface = Color(0xFFF1F5F9),
+    surfaceVariant = Color(0xFF1E293B),
+    onSurfaceVariant = Color(0xFF94A3B8),
+    outline = Color(0xFF334155),
+    error = Color(0xFFF43F5E)
 )
 
 private val LightColors = lightColorScheme(
     primary = Color(0xFF0284C7),
-    secondary = Color(0xFF0891B2),
-    tertiary = Color(0xFF059669)
+    onPrimary = Color.White,
+    secondary = Color(0xFF6366F1),
+    tertiary = Color(0xFF059669),
+    background = Color(0xFFF4F7FB),
+    onBackground = Color(0xFF0F172A),
+    surface = Color(0xFFFFFFFF),
+    onSurface = Color(0xFF0F172A),
+    surfaceVariant = Color(0xFFE2E8F0),
+    onSurfaceVariant = Color(0xFF475569),
+    outline = Color(0xFFCBD5E1),
+    error = Color(0xFFE11D48)
 )
 
 @Composable

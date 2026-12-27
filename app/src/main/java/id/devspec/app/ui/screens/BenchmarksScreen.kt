@@ -7,7 +7,12 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.EmojiEvents
+import androidx.compose.material.icons.filled.Science
+import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -15,14 +20,19 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import id.devspec.app.data.model.BenchmarkStage
 import id.devspec.app.data.util.BenchmarkRankings
-import id.devspec.app.ui.components.SectionCard
-import id.devspec.app.ui.components.SpecRow
-import id.devspec.app.ui.theme.DevSpecError
-import id.devspec.app.ui.theme.DevSpecTertiary
+import id.devspec.app.ui.components.AccentPill
+import id.devspec.app.ui.components.BentoCard
+import id.devspec.app.ui.components.BentoInfoPair
+import id.devspec.app.ui.components.DevSpecPalette
+import id.devspec.app.ui.components.HeroGradientCard
+import id.devspec.app.ui.components.MiniStatTile
 import id.devspec.app.ui.viewmodel.DeviceViewModel
 import java.util.Locale
 
@@ -42,117 +52,121 @@ fun BenchmarksScreen(viewModel: DeviceViewModel) {
 
     LazyColumn(
         contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+        verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         item {
-            SectionCard(title = "Local Benchmark Suite") {
+            HeroGradientCard(accentStart = DevSpecPalette.Rose, accentEnd = DevSpecPalette.Indigo) {
                 Text(
-                    text = "Measures CPU single/multi-thread throughput, memory copy bandwidth, sequential storage R/W, and offscreen OpenGL ES 2.0 GPU shader score.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    text = "BENCHMARK SUITE",
+                    style = MaterialTheme.typography.labelSmall,
+                    fontFamily = FontFamily.Monospace,
+                    fontWeight = FontWeight.Bold,
+                    color = DevSpecPalette.Rose
                 )
-                Spacer(modifier = Modifier.height(14.dp))
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text = "Measure Compute, Memory, Storage & GPU",
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Spacer(modifier = Modifier.height(12.dp))
                 Button(
                     onClick = { viewModel.startBenchmark() },
                     enabled = !isRunning,
+                    colors = ButtonDefaults.buttonColors(containerColor = DevSpecPalette.Cyan, contentColor = Color(0xFF041C2B)),
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Text(if (isRunning) "Running..." else "Run All Benchmarks")
+                    Text(if (isRunning) "Running..." else "Run Full Suite", fontWeight = FontWeight.Bold)
                 }
                 if (isRunning) {
                     Spacer(modifier = Modifier.height(12.dp))
-                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth(), color = DevSpecPalette.Cyan)
                     Spacer(modifier = Modifier.height(6.dp))
                     Text(
                         text = when (stage) {
-                            BenchmarkStage.CPU_SINGLE -> "Running: CPU Single-Thread"
-                            BenchmarkStage.CPU_MULTI -> "Running: CPU Multi-Thread"
-                            BenchmarkStage.MEMORY -> "Running: Memory Bandwidth"
-                            BenchmarkStage.STORAGE -> "Running: Storage Read/Write (32 MB)"
-                            BenchmarkStage.GPU -> "Running: GPU Shader (OpenGL ES 2.0)"
+                            BenchmarkStage.CPU_SINGLE -> "CPU Single-Thread..."
+                            BenchmarkStage.CPU_MULTI -> "CPU Multi-Thread..."
+                            BenchmarkStage.MEMORY -> "Memory Copy Bandwidth..."
+                            BenchmarkStage.STORAGE -> "Storage Read/Write (32 MB)..."
+                            BenchmarkStage.GPU -> "GPU Shader (OpenGL ES 2.0)..."
                             else -> "Running..."
                         },
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.primary
+                        style = MaterialTheme.typography.labelSmall,
+                        fontFamily = FontFamily.Monospace,
+                        color = DevSpecPalette.Cyan
                     )
                 }
                 error?.let {
                     Spacer(modifier = Modifier.height(8.dp))
-                    Text(text = it, color = DevSpecError, style = MaterialTheme.typography.bodySmall)
+                    Text(text = it, color = DevSpecPalette.Rose, style = MaterialTheme.typography.bodySmall)
                 }
             }
         }
 
         item {
-            SectionCard(title = "Benchmark Labs (Individual Tests)") {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    OutlinedButton(
-                        onClick = { viewModel.runSingleBenchmark(BenchmarkStage.CPU_SINGLE) },
-                        enabled = !isRunning,
-                        modifier = Modifier.weight(1f)
-                    ) { Text("CPU 1T") }
-                    OutlinedButton(
-                        onClick = { viewModel.runSingleBenchmark(BenchmarkStage.CPU_MULTI) },
-                        enabled = !isRunning,
-                        modifier = Modifier.weight(1f)
-                    ) { Text("CPU MT") }
+            BentoCard(title = "Benchmark Labs", icon = Icons.Default.Science, accent = DevSpecPalette.Indigo, trailing = "INDIVIDUAL") {
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(onClick = { viewModel.runSingleBenchmark(BenchmarkStage.CPU_SINGLE) }, enabled = !isRunning, modifier = Modifier.weight(1f)) {
+                        Text("CPU 1T")
+                    }
+                    OutlinedButton(onClick = { viewModel.runSingleBenchmark(BenchmarkStage.CPU_MULTI) }, enabled = !isRunning, modifier = Modifier.weight(1f)) {
+                        Text("CPU MT")
+                    }
                 }
                 Spacer(modifier = Modifier.height(8.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    OutlinedButton(
-                        onClick = { viewModel.runSingleBenchmark(BenchmarkStage.MEMORY) },
-                        enabled = !isRunning,
-                        modifier = Modifier.weight(1f)
-                    ) { Text("RAM") }
-                    OutlinedButton(
-                        onClick = { viewModel.runSingleBenchmark(BenchmarkStage.STORAGE) },
-                        enabled = !isRunning,
-                        modifier = Modifier.weight(1f)
-                    ) { Text("Storage") }
-                    OutlinedButton(
-                        onClick = { viewModel.runSingleBenchmark(BenchmarkStage.GPU) },
-                        enabled = !isRunning,
-                        modifier = Modifier.weight(1f)
-                    ) { Text("GPU") }
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(onClick = { viewModel.runSingleBenchmark(BenchmarkStage.MEMORY) }, enabled = !isRunning, modifier = Modifier.weight(1f)) {
+                        Text("RAM")
+                    }
+                    OutlinedButton(onClick = { viewModel.runSingleBenchmark(BenchmarkStage.STORAGE) }, enabled = !isRunning, modifier = Modifier.weight(1f)) {
+                        Text("Storage")
+                    }
+                    OutlinedButton(onClick = { viewModel.runSingleBenchmark(BenchmarkStage.GPU) }, enabled = !isRunning, modifier = Modifier.weight(1f)) {
+                        Text("GPU")
+                    }
                 }
             }
         }
 
         result?.let { r ->
             item {
-                SectionCard(title = "Latest Results", trailing = "${r.totalDurationMs} ms") {
-                    SpecRow("CPU Single-Thread", "${r.cpuSingleScore} ops/ms", DevSpecTertiary)
-                    SpecRow("CPU Multi-Thread", "${r.cpuMultiScore} ops/ms", DevSpecTertiary)
-                    SpecRow("GPU Shader (GLES2)", if (r.gpuScore > 0) "${r.gpuScore} pts" else "Unavailable", DevSpecTertiary)
-                    SpecRow("Memory Copy", "${r.memoryScoreMbPerSec} MB/s")
-                    SpecRow("Storage Write", String.format(Locale.US, "%.1f MB/s", r.storageWriteMbPerSec))
-                    SpecRow("Storage Read", String.format(Locale.US, "%.1f MB/s", r.storageReadMbPerSec))
-                    SpecRow("Estimated Tier", BenchmarkRankings.classifyCpuTier(r.cpuMultiScore), showDivider = false)
+                BentoCard(title = "Latest Scores", icon = Icons.Default.Speed, accent = DevSpecPalette.Emerald, trailing = "${r.totalDurationMs} ms") {
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        MiniStatTile("CPU 1T", "${r.cpuSingleScore}", DevSpecPalette.Cyan, Modifier.weight(1f))
+                        MiniStatTile("CPU MT", "${r.cpuMultiScore}", DevSpecPalette.Indigo, Modifier.weight(1f))
+                        MiniStatTile("GPU", if (r.gpuScore > 0) "${r.gpuScore}" else "N/A", DevSpecPalette.Rose, Modifier.weight(1f))
+                    }
+                    Spacer(modifier = Modifier.height(10.dp))
+                    BentoInfoPair(
+                        "Memory Copy",
+                        "${r.memoryScoreMbPerSec} MB/s",
+                        "Storage R / W",
+                        String.format(Locale.US, "%.0f / %.0f MB/s", r.storageReadMbPerSec, r.storageWriteMbPerSec)
+                    )
+                    Spacer(modifier = Modifier.height(10.dp))
+                    AccentPill(BenchmarkRankings.classifyCpuTier(r.cpuMultiScore), DevSpecPalette.Emerald)
                 }
             }
         }
 
         item {
-            SectionCard(title = "Reference Rankings (Offline)") {
+            BentoCard(title = "Reference Tiers", icon = Icons.Default.EmojiEvents, accent = DevSpecPalette.Amber, trailing = "OFFLINE") {
                 BenchmarkRankings.referenceTiers.forEachIndexed { idx, tier ->
-                    SpecRow(
-                        label = tier.label,
-                        value = "CPU ${tier.cpuMultiRef} • GPU ${tier.gpuRef}",
-                        showDivider = idx < BenchmarkRankings.referenceTiers.lastIndex
-                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(tier.label, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Medium)
+                        Text(
+                            "CPU ${tier.cpuMultiRef} • GPU ${tier.gpuRef}",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontFamily = FontFamily.Monospace,
+                            color = DevSpecPalette.Amber
+                        )
+                    }
+                    if (idx < BenchmarkRankings.referenceTiers.lastIndex) Spacer(modifier = Modifier.height(8.dp))
                 }
-                Spacer(modifier = Modifier.height(6.dp))
-                Text(
-                    text = "Local reference tiers. Online global leaderboard sync requires connecting a backend service.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
             }
         }
     }

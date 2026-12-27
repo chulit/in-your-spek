@@ -1,6 +1,9 @@
 package id.devspec.app.ui.navigation
 
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.unit.dp
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.BatteryChargingFull
@@ -82,10 +85,19 @@ fun DevSpecNavHost(
         topBar = {
             TopAppBar(
                 title = {
-                    Text(
-                        text = if (currentScreen == DevSpecRoute.DASHBOARD) "DevSpec" else currentScreen.title,
-                        fontWeight = FontWeight.Bold
-                    )
+                    Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                        Text(
+                            text = if (currentScreen == DevSpecRoute.DASHBOARD) "DevSpec" else currentScreen.title,
+                            fontWeight = FontWeight.ExtraBold
+                        )
+                        if (currentScreen == DevSpecRoute.DASHBOARD) {
+                            androidx.compose.foundation.layout.Spacer(modifier = Modifier.width(8.dp))
+                            id.devspec.app.ui.components.AccentPill(
+                                text = "v${id.devspec.app.BuildConfig.VERSION_NAME}",
+                                color = id.devspec.app.ui.components.DevSpecPalette.Cyan
+                            )
+                        }
+                    }
                 },
                 navigationIcon = {
                     if (!isTopLevel) {

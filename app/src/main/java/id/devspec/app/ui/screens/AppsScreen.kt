@@ -1,5 +1,7 @@
 package id.devspec.app.ui.screens
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -12,14 +14,20 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -32,12 +40,17 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import id.devspec.app.data.model.AppItem
+import id.devspec.app.ui.components.AccentPill
+import id.devspec.app.ui.components.DevSpecPalette
 import id.devspec.app.ui.viewmodel.DeviceViewModel
+import kotlin.math.abs
 
 @Composable
 fun AppsScreen(viewModel: DeviceViewModel) {
@@ -60,6 +73,14 @@ fun AppsScreen(viewModel: DeviceViewModel) {
         }
     }
 
+    val avatarColors = listOf(
+        DevSpecPalette.Cyan,
+        DevSpecPalette.Sky,
+        DevSpecPalette.Indigo,
+        DevSpecPalette.Emerald,
+        DevSpecPalette.Amber
+    )
+
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -68,7 +89,9 @@ fun AppsScreen(viewModel: DeviceViewModel) {
         OutlinedTextField(
             value = query,
             onValueChange = { query = it },
-            label = { Text("Search apps or package name") },
+            placeholder = { Text("Search apps or package name") },
+            leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, tint = DevSpecPalette.Cyan) },
+            shape = RoundedCornerShape(16.dp),
             singleLine = true,
             modifier = Modifier
                 .fillMaxWidth()
@@ -79,62 +102,101 @@ fun AppsScreen(viewModel: DeviceViewModel) {
             FilterChip(
                 selected = !showSystem,
                 onClick = { showSystem = false },
-                label = { Text("User (${apps.count { !it.isSystemApp }})") }
+                label = { Text("User (${apps.count { !it.isSystemApp }})") },
+                colors = FilterChipDefaults.filterChipColors(
+                    selectedContainerColor = DevSpecPalette.Cyan.copy(alpha = 0.2f),
+                    selectedLabelColor = DevSpecPalette.Cyan
+                )
             )
             FilterChip(
                 selected = showSystem,
                 onClick = { showSystem = true },
-                label = { Text("All (${apps.size})") }
+                label = { Text("All (${apps.size})") },
+                colors = FilterChipDefaults.filterChipColors(
+                    selectedContainerColor = DevSpecPalette.Indigo.copy(alpha = 0.2f),
+                    selectedLabelColor = DevSpecPalette.Indigo
+                )
             )
         }
         Spacer(modifier = Modifier.height(8.dp))
 
         if (loading && apps.isEmpty()) {
             Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                CircularProgressIndicator()
+                CircularProgressIndicator(color = DevSpecPalette.Cyan)
             }
         } else {
             LazyColumn(
                 contentPadding = PaddingValues(bottom = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
+                verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 items(filtered, key = { it.packageName }) { app ->
+                    val accent = avatarColors[abs(app.packageName.hashCode()) % avatarColors.size]
+                    val initial = app.label.firstOrNull()?.uppercaseChar()?.toString() ?: "A"
                     Card(
                         modifier = Modifier
                             .fillMaxWidth()
+                            .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.2f), RoundedCornerShape(18.dp))
                             .clickable { selectedApp = app },
-                        shape = RoundedCornerShape(14.dp),
+                        shape = RoundedCornerShape(18.dp),
                         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
                     ) {
-                        Column(modifier = Modifier.padding(14.dp)) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(14.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(42.dp)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(accent.copy(alpha = 0.16f)),
+                                contentAlignment = Alignment.Center
                             ) {
                                 Text(
-                                    text = app.label,
-                                    style = MaterialTheme.typography.titleSmall,
-                                    fontWeight = FontWeight.SemiBold,
-                                    modifier = Modifier.weight(1f)
-                                )
-                                Text(
-                                    text = "v${app.versionName}",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontFamily = FontFamily.Monospace,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    text = initial,
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = accent
                                 )
                             }
-                            Text(
-                                text = app.packageName,
-                                style = MaterialTheme.typography.bodySmall,
-                                fontFamily = FontFamily.Monospace,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                            Text(
-                                text = "${app.requestedPermissions.size} permissions • Target SDK ${app.targetSdk}",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.primary
-                            )
+                            Spacer(modifier = Modifier.width(12.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = app.label,
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    Text(
+                                        text = "v${app.versionName}",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontFamily = FontFamily.Monospace,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                Text(
+                                    text = app.packageName,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontFamily = FontFamily.Monospace,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Spacer(modifier = Modifier.height(5.dp))
+                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    AccentPill("${app.requestedPermissions.size} perms", accent)
+                                    AccentPill("SDK ${app.targetSdk}", DevSpecPalette.Sky)
+                                    if (app.isSystemApp) AccentPill("SYS", DevSpecPalette.Amber)
+                                }
+                            }
                         }
                     }
                 }
@@ -145,7 +207,7 @@ fun AppsScreen(viewModel: DeviceViewModel) {
     selectedApp?.let { app ->
         AlertDialog(
             onDismissRequest = { selectedApp = null },
-            title = { Text(app.label) },
+            title = { Text(app.label, fontWeight = FontWeight.Bold) },
             text = {
                 LazyColumn(
                     modifier = Modifier.heightIn(max = 360.dp),
@@ -155,15 +217,12 @@ fun AppsScreen(viewModel: DeviceViewModel) {
                         Text(
                             text = "${app.packageName}\nVersion ${app.versionName} (${app.versionCode})\nTarget SDK: ${app.targetSdk}",
                             style = MaterialTheme.typography.bodySmall,
-                            fontFamily = FontFamily.Monospace
+                            fontFamily = FontFamily.Monospace,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         Spacer(modifier = Modifier.height(10.dp))
-                        Text(
-                            text = "Requested Permissions (${app.requestedPermissions.size})",
-                            style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.primary
-                        )
-                        Spacer(modifier = Modifier.height(4.dp))
+                        AccentPill("Requested Permissions (${app.requestedPermissions.size})", DevSpecPalette.Cyan)
+                        Spacer(modifier = Modifier.height(6.dp))
                     }
                     if (app.requestedPermissions.isEmpty()) {
                         item {
@@ -182,7 +241,7 @@ fun AppsScreen(viewModel: DeviceViewModel) {
             },
             confirmButton = {
                 TextButton(onClick = { selectedApp = null }) {
-                    Text("Close")
+                    Text("Close", fontWeight = FontWeight.Bold)
                 }
             }
         )
