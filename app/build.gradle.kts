@@ -4,6 +4,12 @@ plugins {
     alias(libs.plugins.kotlin.compose)
 }
 
+val semVerMajor = 1
+val semVerMinor = 2
+val semVerPatch = 0
+val appVersionName = "$semVerMajor.$semVerMinor.$semVerPatch"
+val appVersionCode = semVerMajor * 10000 + semVerMinor * 100 + semVerPatch
+
 android {
     namespace = "id.devspec.app"
     compileSdk = 35
@@ -13,10 +19,19 @@ android {
         applicationId = "id.devspec.app"
         minSdk = 24
         targetSdk = 35
-        versionCode = 2
-        versionName = "1.1.0"
+        versionCode = appVersionCode
+        versionName = appVersionName
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+    }
+
+    splits {
+        abi {
+            isEnable = true
+            reset()
+            include("arm64-v8a", "armeabi-v7a", "x86_64")
+            isUniversalApk = false
+        }
     }
 
     signingConfigs {
@@ -39,10 +54,23 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
-            if (!System.getenv("KEYSTORE_PATH").isNullOrBlank()) {
-                signingConfig = signingConfigs.getByName("release")
+            signingConfig = if (!System.getenv("KEYSTORE_PATH").isNullOrBlank()) {
+                signingConfigs.getByName("release")
+            } else {
+                // Fallback so CI/test release APKs are installable when no release keystore env is set
+                signingConfigs.getByName("debug")
             }
         }
+    }
+
+    applicationVariants.all {
+        val variant = this
+        variant.outputs
+            .map { it as com.android.build.gradle.internal.api.BaseVariantOutputImpl }
+            .forEach { output ->
+                val abi = output.getFilter(com.android.build.OutputFile.ABI) ?: "universal"
+                output.outputFileName = "DevSpec-v${appVersionName}-${abi}-${variant.buildType.name}.apk"
+            }
     }
 
     compileOptions {
@@ -60,6 +88,9 @@ android {
     }
 
     packaging {
+        jniLibs {
+            useLegacyPackaging = true
+        }
         resources {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"
         }
