@@ -121,6 +121,19 @@ fun CameraScreen(viewModel: DeviceViewModel) {
             )
         }
 
+        val videoCameras = cameras.filter { it.videoProfiles.isNotEmpty() || it.maxVideoFps > 0 }
+        if (videoCameras.isNotEmpty()) {
+            item(key = "video_capture_header") {
+                SectionHeader(
+                    title = "Video capture",
+                    trailing = "${videoCameras.size} ${if (videoCameras.size == 1) "lens" else "lenses"}"
+                )
+            }
+            items(videoCameras, key = { "video_${it.id}" }) { cam ->
+                VideoCaptureCard(cam = cam)
+            }
+        }
+
         item { Spacer(modifier = Modifier.height(8.dp)) }
     }
 
