@@ -48,6 +48,16 @@ data class HardwareInfo(
     val hasIrBlaster: Boolean
 )
 
+data class DrmSchemeInfo(
+    val name: String,
+    val vendor: String,
+    val version: String,
+    val algorithm: String? = null,
+    val systemId: String? = null,
+    val securityLevel: String? = null,
+    val maxHdcpLevel: String? = null
+)
+
 data class SystemInfo(
     val brand: String,
     val manufacturer: String,
@@ -70,7 +80,29 @@ data class SystemInfo(
     val locale: String,
     val timeZone: String,
     val uptimeMs: Long,
-    val deepSleepMs: Long
+    val deepSleepMs: Long,
+    val board: String = "",
+    val hardware: String = "",
+    val osSkinName: String? = null,
+    val buildDate: String = "",
+    val architecture: String = "",
+    val instructionSets: String = "",
+    val firstApiLevel: Int? = null,
+    val playSystemUpdate: String? = null,
+    val projectTreble: Boolean = false,
+    val projectMainline: Boolean = false,
+    val dynamicPartitions: Boolean = false,
+    val seamlessUpdates: Boolean = false,
+    val activeSlot: String? = null,
+    val verifiedBootState: String = "Unknown",
+    val bootloaderLocked: String = "Unknown",
+    val seLinuxMode: String = "Unknown",
+    val encryptionStatus: String = "Unknown",
+    val sslVersion: String = "Unknown",
+    val usbDebugging: Boolean = false,
+    val developerOptions: Boolean = false,
+    val hasStrongBox: Boolean = false,
+    val drmSchemes: List<DrmSchemeInfo> = emptyList()
 )
 
 data class BatteryInfo(

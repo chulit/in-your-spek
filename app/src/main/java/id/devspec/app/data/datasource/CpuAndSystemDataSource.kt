@@ -1,21 +1,30 @@
 package id.devspec.app.data.datasource
 
+import android.annotation.SuppressLint
 import android.app.ActivityManager
+import android.app.admin.DevicePolicyManager
 import android.content.Context
 import android.content.pm.PackageManager
 import android.hardware.display.DisplayManager
+import android.media.MediaDrm
 import android.os.Build
 import android.os.Environment
 import android.os.StatFs
 import android.os.SystemClock
+import android.provider.Settings
 import android.util.DisplayMetrics
 import android.view.Display
 import id.devspec.app.data.model.CpuCoreInfo
+import id.devspec.app.data.model.DrmSchemeInfo
 import id.devspec.app.data.model.HardwareInfo
 import id.devspec.app.data.model.SystemInfo
 import id.devspec.app.data.util.DeviceFormatters
+import java.text.SimpleDateFormat
+import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
+import java.util.UUID
+import javax.net.ssl.SSLContext
 import kotlin.math.pow
 import kotlin.math.sqrt
 
@@ -165,6 +174,59 @@ class CpuAndSystemDataSource(private val context: Context) {
             ?: System.getProperty("os.version")
             ?: "Unknown"
 
+        val buildDateStr = runCatching {
+            SimpleDateFormat("MMM d, yyyy HH:mm", Locale.getDefault()).format(Date(Build.TIME))
+        }.getOrDefault("Unknown")
+
+        val arch = System.getProperty("os.arch") ?: Build.SUPPORTED_ABIS.firstOrNull().orEmpty()
+        val abis = Build.SUPPORTED_ABIS.joinToString(", ")
+
+        val firstApi = (readSystemProperty("ro.product.first_api_level")
+            ?: readSystemProperty("ro.board.first_api_level"))
+            ?.toIntOrNull()
+
+        val playSystemUpdate = runCatching {
+            @Suppress("DEPRECATION")
+            context.packageManager.getPackageInfo("com.google.android.modulemetadata", 0)?.versionName
+        }.getOrNull()?.takeIf { it.isNotBlank() }
+
+        val projectTreble = readSystemProperty("ro.treble.enabled").equals("true", ignoreCase = true)
+        val projectMainline = playSystemUpdate != null
+        val dynamicPartitions = readSystemProperty("ro.boot.dynamic_partitions").equals("true", ignoreCase = true)
+        val seamlessUpdates = readSystemProperty("ro.build.ab_update").equals("true", ignoreCase = true)
+        val activeSlot = readSystemProperty("ro.boot.slot_suffix")
+            ?.removePrefix("_")
+            ?.takeIf { it.isNotBlank() }
+            ?.uppercase(Locale.US)
+
+        val verifiedBoot = readSystemProperty("ro.boot.verifiedbootstate")
+            ?.replaceFirstChar { it.uppercaseChar() }
+            ?: "Restricted"
+        val flashLocked = when (readSystemProperty("ro.boot.flash.locked")) {
+            "1" -> "Locked"
+            "0" -> "Unlocked"
+            else -> "Restricted"
+        }
+
+        val seLinuxMode = readSeLinuxMode()
+        val encryptionStatus = readEncryptionStatus()
+        val sslVersion = readSslVersion()
+
+        val usbDebugging = runCatching {
+            Settings.Global.getInt(context.contentResolver, Settings.Global.ADB_ENABLED, 0) == 1
+        }.getOrDefault(false)
+        val developerOptions = runCatching {
+            Settings.Global.getInt(context.contentResolver, Settings.Global.DEVELOPMENT_SETTINGS_ENABLED, 0) == 1
+        }.getOrDefault(false)
+
+        val hasStrongBox = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            runCatching {
+                context.packageManager.hasSystemFeature(PackageManager.FEATURE_STRONGBOX_KEYSTORE)
+            }.getOrDefault(false)
+        } else {
+            false
+        }
+
         return SystemInfo(
             brand = Build.BRAND,
             manufacturer = Build.MANUFACTURER,
@@ -184,12 +246,162 @@ class CpuAndSystemDataSource(private val context: Context) {
             rootDetected = rootCheck.first,
             rootReason = rootCheck.second,
             isEmulator = detectEmulator(),
-            locale = Locale.getDefault().toLanguageTag(),
+            locale = Locale.getDefault().displayName.ifBlank { Locale.getDefault().toLanguageTag() },
             timeZone = TimeZone.getDefault().id,
             uptimeMs = uptime,
-            deepSleepMs = deepSleep
+            deepSleepMs = deepSleep,
+            board = Build.BOARD,
+            hardware = Build.HARDWARE,
+            osSkinName = detectOsSkin(),
+            buildDate = buildDateStr,
+            architecture = arch,
+            instructionSets = abis,
+            firstApiLevel = firstApi,
+            playSystemUpdate = playSystemUpdate,
+            projectTreble = projectTreble,
+            projectMainline = projectMainline,
+            dynamicPartitions = dynamicPartitions,
+            seamlessUpdates = seamlessUpdates,
+            activeSlot = activeSlot,
+            verifiedBootState = verifiedBoot,
+            bootloaderLocked = flashLocked,
+            seLinuxMode = seLinuxMode,
+            encryptionStatus = encryptionStatus,
+            sslVersion = sslVersion,
+            usbDebugging = usbDebugging,
+            developerOptions = developerOptions,
+            hasStrongBox = hasStrongBox,
+            drmSchemes = readDrmSchemes()
         )
     }
+
+    private fun detectOsSkin(): String? {
+        val candidates = listOf(
+            "ro.mi.os.version.name" to "HyperOS",
+            "ro.miui.ui.version.name" to "MIUI",
+            "ro.build.version.oneui" to "One UI",
+            "ro.build.version.oplusrom" to "ColorOS",
+            "ro.oxygen.version" to "OxygenOS",
+            "ro.build.version.realmeui" to "Realme UI",
+            "ro.vivo.os.version" to "FuntouchOS",
+            "ro.os_version" to "XOS",
+            "ro.build.version.magic" to "MagicOS",
+            "ro.build.version.emui" to "EMUI",
+            "ro.build.version.harmony" to "HarmonyOS"
+        )
+        for ((prop, label) in candidates) {
+            val value = readSystemProperty(prop)
+            if (!value.isNullOrBlank()) {
+                return if (value.contains(label, ignoreCase = true)) value else "$label $value"
+            }
+        }
+        return null
+    }
+
+    private fun readSeLinuxMode(): String {
+        val enforce = SafeSysReader.readFirstLine("/sys/fs/selinux/enforce")
+        return when (enforce?.trim()) {
+            "1" -> "Enforcing"
+            "0" -> "Permissive"
+            else -> when (readSystemProperty("ro.boot.selinux")?.lowercase(Locale.US)) {
+                "enforcing" -> "Enforcing"
+                "permissive" -> "Permissive"
+                else -> "Enforcing (Restricted)"
+            }
+        }
+    }
+
+    private fun readEncryptionStatus(): String {
+        return runCatching {
+            val dpm = context.getSystemService(Context.DEVICE_POLICY_SERVICE) as? DevicePolicyManager
+            @Suppress("DEPRECATION")
+            when (dpm?.storageEncryptionStatus) {
+                DevicePolicyManager.ENCRYPTION_STATUS_ACTIVE_PER_USER -> "Encrypted (File-based)"
+                DevicePolicyManager.ENCRYPTION_STATUS_ACTIVE,
+                DevicePolicyManager.ENCRYPTION_STATUS_ACTIVE_DEFAULT_KEY -> "Encrypted"
+                DevicePolicyManager.ENCRYPTION_STATUS_ACTIVATING -> "Activating"
+                DevicePolicyManager.ENCRYPTION_STATUS_INACTIVE -> "Unencrypted"
+                else -> {
+                    val state = readSystemProperty("ro.crypto.state")
+                    val type = readSystemProperty("ro.crypto.type")
+                    when {
+                        state.equals("encrypted", true) && !type.isNullOrBlank() -> "Encrypted ($type)"
+                        state.equals("encrypted", true) -> "Encrypted"
+                        else -> "Unknown"
+                    }
+                }
+            }
+        }.getOrDefault("Unknown")
+    }
+
+    private fun readSslVersion(): String = runCatching {
+        val ctx = SSLContext.getDefault()
+        "${ctx.provider.name} · ${ctx.protocol}"
+    }.getOrDefault("Unknown")
+
+    private fun readDrmSchemes(): List<DrmSchemeInfo> {
+        val list = mutableListOf<DrmSchemeInfo>()
+        val schemes = listOf(
+            "ClearKey CDM" to UUID(0x1077efec_c0b2_4d02L, -0x531c_c3e1_ad1d_04b5L),
+            "Widevine" to UUID(-0x1210_7456_8629_b532L, -0x5c37_d823_2ae2_de13L)
+        )
+        for ((label, uuid) in schemes) {
+            if (!runCatching { MediaDrm.isCryptoSchemeSupported(uuid) }.getOrDefault(false)) continue
+            var drm: MediaDrm? = null
+            try {
+                drm = MediaDrm(uuid)
+                val vendor = runCatching { drm.getPropertyString(MediaDrm.PROPERTY_VENDOR) }
+                    .getOrNull()?.takeIf { it.isNotBlank() } ?: "Unknown"
+                val version = runCatching { drm.getPropertyString(MediaDrm.PROPERTY_VERSION) }
+                    .getOrNull()?.takeIf { it.isNotBlank() } ?: "Unknown"
+                val algorithms = runCatching { drm.getPropertyString(MediaDrm.PROPERTY_ALGORITHMS) }
+                    .getOrNull()?.takeIf { it.isNotBlank() }
+                val systemId = if (label == "Widevine") {
+                    runCatching { drm.getPropertyString("systemId") }
+                        .getOrNull()?.takeIf { it.isNotBlank() }
+                } else null
+                val securityLevel = if (label == "Widevine") {
+                    runCatching { drm.getPropertyString("securityLevel") }
+                        .getOrNull()?.takeIf { it.isNotBlank() }
+                } else null
+                val maxHdcp = if (label == "Widevine") {
+                    runCatching { drm.getPropertyString("maxHdcpLevel") }
+                        .getOrNull()?.takeIf { it.isNotBlank() }
+                } else null
+
+                list.add(
+                    DrmSchemeInfo(
+                        name = label,
+                        vendor = vendor,
+                        version = version,
+                        algorithm = algorithms,
+                        systemId = systemId,
+                        securityLevel = securityLevel,
+                        maxHdcpLevel = maxHdcp
+                    )
+                )
+            } catch (_: Throwable) {
+                // Ignore restricted/unsupported DRM properties cleanly
+            } finally {
+                runCatching {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                        drm?.close()
+                    } else {
+                        @Suppress("DEPRECATION")
+                        drm?.release()
+                    }
+                }
+            }
+        }
+        return list
+    }
+
+    @SuppressLint("PrivateApi")
+    private fun readSystemProperty(key: String): String? = runCatching {
+        val sp = Class.forName("android.os.SystemProperties")
+        val get = sp.getMethod("get", String::class.java)
+        (get.invoke(null, key) as? String)?.takeIf { it.isNotBlank() }
+    }.getOrNull()
 
     private fun detectRoot(): Pair<Boolean, String> {
         val suPaths = listOf(
