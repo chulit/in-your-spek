@@ -267,37 +267,45 @@ private fun AppsDistributionCard(
     val sysColor = MaterialTheme.colorScheme.secondary.copy(alpha = 0.65f)
     val track = MaterialTheme.colorScheme.surfaceVariant
     val userFrac = if (totalCount > 0) (userCount.toFloat() / totalCount).coerceIn(0f, 1f) else 0f
+    val userPct = (userFrac * 100).toInt()
+    val sysPct = (100 - userPct).coerceAtLeast(0)
 
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(20.dp),
-        color = MaterialTheme.colorScheme.surface,
-        tonalElevation = 1.dp
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 2.dp, vertical = 2.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
-        Column(modifier = Modifier.padding(16.dp)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                AppOverviewChip("User", userCount, accent, Modifier.weight(1f))
-                AppOverviewChip("System", systemCount, sysColor, Modifier.weight(1f))
-                AppOverviewChip("Total", totalCount, MaterialTheme.colorScheme.onSurface, Modifier.weight(1f))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Text(
+                text = "User $userPct%",
+                style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                color = accent,
+                fontWeight = FontWeight.Medium
+            )
+            Text(
+                text = "System $sysPct%",
+                style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                fontWeight = FontWeight.Medium
+            )
+        }
+        Canvas(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(6.dp)
+                .clip(RoundedCornerShape(3.dp))
+        ) {
+            drawRect(color = track, size = size)
+            val userW = size.width * userFrac
+            if (userW > 0f) {
+                drawRect(color = accent, topLeft = Offset.Zero, size = Size(userW, size.height))
             }
-            Spacer(modifier = Modifier.height(12.dp))
-            Canvas(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(8.dp)
-                    .clip(RoundedCornerShape(4.dp))
-            ) {
-                drawRect(color = track, size = size)
-                val userW = size.width * userFrac
-                if (userW > 0f) {
-                    drawRect(color = accent, topLeft = Offset.Zero, size = Size(userW, size.height))
-                }
-                if (size.width > userW) {
-                    drawRect(color = sysColor, topLeft = Offset(userW, 0f), size = Size(size.width - userW, size.height))
-                }
+            if (size.width > userW) {
+                drawRect(color = sysColor, topLeft = Offset(userW, 0f), size = Size(size.width - userW, size.height))
             }
         }
     }

@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -22,8 +23,11 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.Button
@@ -35,11 +39,14 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -51,17 +58,22 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import id.devspec.app.data.model.CpuCoreInfo
+import id.devspec.app.data.model.SystemInfo
 import id.devspec.app.data.util.BrandInfo
 import id.devspec.app.data.util.DeviceFormatters
 import id.devspec.app.data.util.DeviceNameResolver
 import id.devspec.app.data.util.DeviceReportBuilder
 import id.devspec.app.data.util.SocDatabase
+import id.devspec.app.ui.components.DataRow
 import id.devspec.app.ui.components.StateTag
 import id.devspec.app.ui.viewmodel.DeviceViewModel
 import java.util.Locale
@@ -158,15 +170,20 @@ fun DashboardScreen(viewModel: DeviceViewModel) {
         }
     }
 
+    var showOsDialog by remember { mutableStateOf(false) }
+
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        // 1. Hero Device Identity Card (8pt grid, generous 20dp padding, clear focal point)
+        // 1. Hero Device Identity Card (clickable for OS details)
         item {
             Surface(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(24.dp))
+                    .clickable(role = Role.Button) { showOsDialog = true },
                 shape = RoundedCornerShape(24.dp),
                 color = MaterialTheme.colorScheme.surface,
                 tonalElevation = 1.dp
@@ -222,6 +239,12 @@ fun DashboardScreen(viewModel: DeviceViewModel) {
                                 color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f)
                             )
                         }
+                        Icon(
+                            imageVector = Icons.Rounded.ChevronRight,
+                            contentDescription = "View OS details",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f),
+                            modifier = Modifier.size(20.dp)
+                        )
                     }
 
                     Spacer(modifier = Modifier.height(16.dp))
@@ -462,6 +485,15 @@ fun DashboardScreen(viewModel: DeviceViewModel) {
                 }
             }
         }
+    }
+
+    if (showOsDialog) {
+        DashboardOsDetailDialog(
+            sys = sys,
+            androidCodename = androidCodename,
+            deviceTitle = brandStyle.displayTitle,
+            onDismiss = { showOsDialog = false }
+        )
     }
 }
 
@@ -1166,6 +1198,124 @@ private fun DashRingTile(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DashboardOsDetailDialog(
+    sys: SystemInfo?,
+    androidCodename: String,
+    deviceTitle: String,
+    onDismiss: () -> Unit
+) {
+    val accent = MaterialTheme.colorScheme.primary
+    val androidVer = sys?.androidVersion ?: Build.VERSION.RELEASE.orEmpty()
+    val sdkInt = sys?.sdkInt ?: Build.VERSION.SDK_INT
+
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Surface(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 28.dp),
+            shape = RoundedCornerShape(24.dp),
+            color = MaterialTheme.colorScheme.surface,
+            tonalElevation = 2.dp
+        ) {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp, vertical = 16.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(50.dp)
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = androidVer,
+                            style = MaterialTheme.typography.titleLarge.copy(fontFeatureSettings = "tnum"),
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                            maxLines = 1
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(14.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Android $androidVer",
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.SemiBold,
+                            color = accent
+                        )
+                        Text(
+                            text = "$androidCodename · API $sdkInt",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+
+                HorizontalDivider(thickness = 0.75.dp, color = MaterialTheme.colorScheme.outlineVariant)
+
+                Column(
+                    modifier = Modifier
+                        .weight(1f, fill = false)
+                        .verticalScroll(rememberScrollState())
+                        .padding(horizontal = 20.dp, vertical = 10.dp)
+                ) {
+                    DataRow("Device", deviceTitle)
+                    if (!sys?.osSkinName.isNullOrBlank()) {
+                        DataRow("OS skin", sys!!.osSkinName!!)
+                    }
+                    DataRow("Security patch", sys?.securityPatch ?: Build.VERSION.SECURITY_PATCH)
+                    DataRow("Build ID", sys?.buildId ?: Build.DISPLAY, monospace = true)
+                    if (!sys?.buildDate.isNullOrBlank()) {
+                        DataRow("Build date", sys!!.buildDate)
+                    }
+                    DataRow("Build type", sys?.buildType ?: Build.TYPE)
+                    if (!sys?.architecture.isNullOrBlank()) {
+                        DataRow("Architecture", sys!!.architecture, monospace = true)
+                    }
+                    if (!sys?.instructionSets.isNullOrBlank()) {
+                        DataRow("Instruction sets", sys!!.instructionSets, monospace = true)
+                    }
+                    if (!sys?.javaVmVersion.isNullOrBlank()) {
+                        DataRow("Runtime", sys!!.javaVmVersion)
+                    }
+                    if (sys != null) {
+                        DataRow("Project Treble", if (sys.projectTreble) "Supported" else "No")
+                        DataRow("Project Mainline", if (sys.projectMainline) "Supported" else "No")
+                        DataRow("Dynamic partitions", if (sys.dynamicPartitions) "Supported" else "No")
+                        DataRow("Seamless updates", if (sys.seamlessUpdates) "Supported" else "No")
+                        if (!sys.activeSlot.isNullOrBlank()) {
+                            DataRow("Active slot", "Slot ${sys.activeSlot}")
+                        }
+                        DataRow("Verified boot", sys.verifiedBootState)
+                        DataRow("SELinux", sys.seLinuxMode)
+                        DataRow("Kernel", sys.kernelVersion, monospace = true, showDivider = false)
+                    }
+                }
+
+                HorizontalDivider(thickness = 0.75.dp, color = MaterialTheme.colorScheme.outlineVariant)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 8.dp),
+                    horizontalArrangement = Arrangement.End
+                ) {
+                    TextButton(onClick = onDismiss) {
+                        Text("Close", fontWeight = FontWeight.SemiBold)
+                    }
                 }
             }
         }
