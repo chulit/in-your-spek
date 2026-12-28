@@ -24,6 +24,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import android.net.Uri
+import android.os.Build
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
@@ -31,7 +36,13 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import id.devspec.app.BuildConfig
+import id.devspec.app.data.util.AppUpdateInfo
 import id.devspec.app.data.util.ThemePreferences
+import id.devspec.app.data.util.UpdateChecker
+import id.devspec.app.ui.components.UpdatePopupDialog
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import id.devspec.app.ui.screens.AppDetailScreen
 import id.devspec.app.ui.screens.AppsScreen
 import id.devspec.app.ui.screens.BatteryMonitorScreen
@@ -84,6 +95,31 @@ fun DevSpecNavHost(
     val isAppDetail = currentRoute.startsWith("app_detail/")
     val currentScreen = DevSpecRoute.entries.firstOrNull { it.route == currentRoute } ?: DevSpecRoute.DASHBOARD
     val isTopLevel = currentScreen in bottomTabs && !isAppDetail
+
+    var availableUpdate by remember { mutableStateOf<AppUpdateInfo?>(null) }
+    var updateDismissed by remember { mutableStateOf(false) }
+
+    LaunchedEffect(Unit) {
+        val result = withContext(Dispatchers.IO) {
+            UpdateChecker.checkLatestRelease(
+                currentVersion = BuildConfig.VERSION_NAME,
+                supportedAbis = Build.SUPPORTED_ABIS.toList()
+            )
+        }
+        result.getOrNull()?.let { info ->
+            if (info.isUpdateAvailable) {
+                availableUpdate = info
+            }
+        }
+    }
+
+    val pendingUpdate = availableUpdate
+    if (pendingUpdate != null && !updateDismissed) {
+        UpdatePopupDialog(
+            updateInfo = pendingUpdate,
+            onDismiss = { updateDismissed = true }
+        )
+    }
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
