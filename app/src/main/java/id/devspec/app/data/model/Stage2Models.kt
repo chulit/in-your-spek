@@ -6,14 +6,51 @@ data class BatterySample(
     val level: Int,
     val tempC: Float,
     val isCharging: Boolean,
-    val isScreenOn: Boolean
+    val isScreenOn: Boolean,
+    val currentMa: Int = 0,
+    val voltageMv: Int = 0,
+    val powerWatts: Float = 0f
+)
+
+data class ChargingSession(
+    val startTimeMs: Long,
+    val endTimeMs: Long,
+    val startLevel: Int,
+    val endLevel: Int,
+    val avgPowerW: Float,
+    val peakPowerW: Float,
+    val maxTempC: Float,
+    val sampleCount: Int
+) {
+    val durationMs: Long get() = (endTimeMs - startTimeMs).coerceAtLeast(0L)
+    val chargedPercent: Int get() = (endLevel - startLevel).coerceAtLeast(0)
+    fun estimatedMah(designMah: Int): Int = ((chargedPercent / 100f) * designMah).toInt()
+}
+
+data class DailyBatteryStat(
+    val dayInitial: String,
+    val dayKey: String,
+    val isToday: Boolean,
+    val chargesCount: Int,
+    val chargingTimeMs: Long,
+    val chargedPercent: Int,
+    val avgPowerW: Float
 )
 
 data class BatteryMonitorSummary(
     val samples: List<BatterySample>,
     val estimatedScreenOnMs: Long,
     val estimatedScreenOffMs: Long,
-    val drainPerHourPercent: Float?
+    val drainPerHourPercent: Float?,
+    val screenOnDrainPerHr: Float? = null,
+    val screenOffDrainPerHr: Float? = null,
+    val screenOnAvgTempC: Float? = null,
+    val screenOffAvgTempC: Float? = null,
+    val screenOnPercentDrop: Int = 0,
+    val screenOffPercentDrop: Int = 0,
+    val lastChargeSession: ChargingSession? = null,
+    val chargingSessions: List<ChargingSession> = emptyList(),
+    val dailyChargingStats: List<DailyBatteryStat> = emptyList()
 )
 
 data class UsbDeviceEntry(

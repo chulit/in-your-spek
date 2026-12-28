@@ -151,7 +151,10 @@ class DeviceRepository(context: Context) {
             level = bat.level,
             tempC = bat.temperatureC,
             isCharging = bat.status == "Charging" || bat.status == "Full",
-            isScreenOn = isScreenOn
+            isScreenOn = isScreenOn,
+            currentMa = bat.currentMa?.toInt() ?: 0,
+            voltageMv = bat.voltageMv,
+            powerWatts = bat.powerWatts ?: 0f
         )
     }
 

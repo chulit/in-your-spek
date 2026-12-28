@@ -2,6 +2,7 @@ package id.devspec.app.ui.screens
 
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import android.provider.Settings
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -30,10 +31,12 @@ import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.Thermostat
+import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
@@ -76,10 +79,13 @@ import id.devspec.app.data.model.BatteryInfo
 import id.devspec.app.data.model.BatteryMonitorSummary
 import id.devspec.app.data.model.BatterySample
 import id.devspec.app.data.util.DeviceFormatters
+import id.devspec.app.service.BatteryMonitorService
 import id.devspec.app.ui.components.AppIcon
 import id.devspec.app.ui.components.SectionHeader
 import id.devspec.app.ui.components.StateTag
 import id.devspec.app.ui.viewmodel.DeviceViewModel
+import java.text.SimpleDateFormat
+import java.util.Date
 import java.util.Locale
 import kotlin.math.roundToInt
 
@@ -102,9 +108,17 @@ fun BatteryMonitorScreen(viewModel: DeviceViewModel) {
     var hasUsageAccess by remember {
         mutableStateOf(UsageStatsDataSource(context).hasUsageAccess())
     }
+    var monitorRunning by remember {
+        mutableStateOf(BatteryMonitorService.isRunning)
+    }
+    var optIgnored by remember {
+        mutableStateOf(BatteryMonitorService.isBatteryOptimizationIgnored(context))
+    }
 
     LaunchedEffect(Unit) {
         hasUsageAccess = UsageStatsDataSource(context).hasUsageAccess()
+        monitorRunning = BatteryMonitorService.isRunning
+        optIgnored = BatteryMonitorService.isBatteryOptimizationIgnored(context)
         viewModel.refreshToolsData()
         viewModel.refreshStage5Tools()
     }
@@ -113,6 +127,8 @@ fun BatteryMonitorScreen(viewModel: DeviceViewModel) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
                 hasUsageAccess = UsageStatsDataSource(context).hasUsageAccess()
+                monitorRunning = BatteryMonitorService.isRunning
+                optIgnored = BatteryMonitorService.isBatteryOptimizationIgnored(context)
                 viewModel.refreshToolsData()
                 viewModel.refreshStage5Tools()
             }
@@ -162,9 +178,34 @@ fun BatteryMonitorScreen(viewModel: DeviceViewModel) {
                 info = info,
                 summary = summary,
                 deepSleepMs = dashboard?.deepSleepMs ?: 0L,
-                uptimeMs = dashboard?.uptimeMs ?: 0L
+                uptimeMs = dashboard?.uptimeMs ?: 0L,
+                monitorRunning = monitorRunning,
+                optIgnored = optIgnored,
+                onStartMonitor = {
+                    runCatching { BatteryMonitorService.start(context) }
+                    monitorRunning = true
+                },
+                onFixOptimization = {
+                    runCatching {
+                        val intent = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS).apply {
+                            data = Uri.parse("package:${context.packageName}")
+                        }
+                        context.startActivity(intent)
+                    }.onFailure {
+                        runCatching { context.startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) }
+                    }
+                }
             )
-            MonitorTab.CHARGING -> MonitorChargingTab(info = info, summary = summary)
+            MonitorTab.CHARGING -> MonitorChargingTab(
+                info = info,
+                summary = summary,
+                onEnsureMonitorStarted = {
+                    if (!BatteryMonitorService.isRunning) {
+                        runCatching { BatteryMonitorService.start(context) }
+                        monitorRunning = true
+                    }
+                }
+            )
             MonitorTab.APPS -> MonitorAppsTab(
                 info = info,
                 usage = appUsage,
@@ -185,10 +226,18 @@ private fun MonitorOverviewTab(
     info: BatteryInfo,
     summary: BatteryMonitorSummary?,
     deepSleepMs: Long,
-    uptimeMs: Long
+    uptimeMs: Long,
+    monitorRunning: Boolean,
+    optIgnored: Boolean,
+    onStartMonitor: () -> Unit,
+    onFixOptimization: () -> Unit
 ) {
     val accent = MaterialTheme.colorScheme.primary
     val drainRate = summary?.drainPerHourPercent
+    val onDrain = summary?.screenOnDrainPerHr
+    val offDrain = summary?.screenOffDrainPerHr
+    val designMah = info.capacityEstimateMah ?: 4500
+
     val etaLabel = if (drainRate != null && drainRate > 0.2f && !info.status.equals("Charging", true)) {
         val hours = info.level / drainRate
         val h = hours.toInt()
@@ -206,7 +255,8 @@ private fun MonitorOverviewTab(
     val sotMs = summary?.estimatedScreenOnMs ?: 0L
     val offMs = summary?.estimatedScreenOffMs ?: 0L
     val totalTracked = (sotMs + offMs).coerceAtLeast(1L)
-    val avgTemp = if (samples.isNotEmpty()) samples.map { it.tempC }.average().toFloat() else info.temperatureC
+    val onTemp = summary?.screenOnAvgTempC ?: info.temperatureC
+    val offTemp = summary?.screenOffAvgTempC ?: info.temperatureC
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -249,7 +299,7 @@ private fun MonitorOverviewTab(
                                 color = MaterialTheme.colorScheme.onSurface
                             )
                             Text(
-                                text = if (drainRate != null) "Estimate from recorded drain" else "Android estimate",
+                                text = if (drainRate != null) "Estimate from recorded drain" else "Start monitor for live tracking",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -280,6 +330,58 @@ private fun MonitorOverviewTab(
             }
         }
 
+        // Background monitoring status / Fix this banner
+        if (!monitorRunning || !optIgnored) {
+            item {
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(18.dp),
+                    color = MaterialTheme.colorScheme.surface,
+                    tonalElevation = 1.dp
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            Icons.Rounded.WarningAmber,
+                            contentDescription = null,
+                            tint = Color(0xFFF59E0B),
+                            modifier = Modifier.size(22.dp)
+                        )
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = if (!monitorRunning) "Background monitoring is off" else "Battery optimization active",
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = if (!monitorRunning) {
+                                    "Turn on to record drain, charge curves & alarms automatically."
+                                } else {
+                                    "Allow unrestricted background use so logging never pauses."
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(10.dp))
+                        OutlinedButton(
+                            onClick = { if (!monitorRunning) onStartMonitor() else onFixOptimization() },
+                            shape = RoundedCornerShape(12.dp),
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                        ) {
+                            Text(if (!monitorRunning) "Start" else "Fix this")
+                        }
+                    }
+                }
+            }
+        }
+
         // Stats while on battery
         item {
             Surface(
@@ -301,9 +403,11 @@ private fun MonitorOverviewTab(
                             color = accent
                         )
                         StateTag(
-                            text = "Continuous",
-                            containerColor = MaterialTheme.colorScheme.surfaceVariant,
-                            contentColor = MaterialTheme.colorScheme.onSurfaceVariant
+                            text = if (monitorRunning) "Live" else "Paused",
+                            containerColor = if (monitorRunning) MaterialTheme.colorScheme.primaryContainer
+                            else MaterialTheme.colorScheme.surfaceVariant,
+                            contentColor = if (monitorRunning) MaterialTheme.colorScheme.onPrimaryContainer
+                            else MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                     Spacer(modifier = Modifier.height(6.dp))
@@ -350,7 +454,7 @@ private fun MonitorOverviewTab(
                                     )
                                 }
                                 Text(
-                                    text = drainRate?.let { String.format(Locale.US, "%.1f%%/h", it) } ?: "Active",
+                                    text = onDrain?.let { String.format(Locale.US, "%.1f%%/h", it) } ?: "Active",
                                     style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
                                     fontWeight = FontWeight.SemiBold,
                                     color = accent
@@ -358,8 +462,13 @@ private fun MonitorOverviewTab(
                             }
                             Spacer(modifier = Modifier.height(8.dp))
                             MonitorStatRow("Time", if (sotMs > 0) DeviceFormatters.formatDuration(sotMs) else DeviceFormatters.formatDuration(uptimeMs))
-                            MonitorStatRow("Share", "${((sotMs.toFloat() / totalTracked) * 100).roundToInt()}%")
-                            MonitorStatRow("Avg. temperature", String.format(Locale.US, "%.1f°C", avgTemp))
+                            val onDrop = summary?.screenOnPercentDrop ?: 0
+                            MonitorStatRow(
+                                "Usage",
+                                if (onDrop > 0) "$onDrop% · ${(onDrop / 100f * designMah).roundToInt()} mAh"
+                                else "${((sotMs.toFloat() / totalTracked) * 100).roundToInt()}% share"
+                            )
+                            MonitorStatRow("Avg. temperature", String.format(Locale.US, "%.1f°C", onTemp))
                         }
                     }
 
@@ -393,15 +502,21 @@ private fun MonitorOverviewTab(
                                     )
                                 }
                                 Text(
-                                    text = "Idle drain",
-                                    style = MaterialTheme.typography.labelMedium,
+                                    text = offDrain?.let { String.format(Locale.US, "%.1f%%/h", it) } ?: "Idle drain",
+                                    style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
                             Spacer(modifier = Modifier.height(8.dp))
                             MonitorStatRow("Time", if (offMs > 0) DeviceFormatters.formatDuration(offMs) else DeviceFormatters.formatDuration(deepSleepMs))
+                            val offDrop = summary?.screenOffPercentDrop ?: 0
+                            MonitorStatRow(
+                                "Usage",
+                                if (offDrop > 0) "$offDrop% · ${(offDrop / 100f * designMah).roundToInt()} mAh"
+                                else "—"
+                            )
+                            MonitorStatRow("Avg. temperature", String.format(Locale.US, "%.1f°C", offTemp))
                             MonitorStatRow("Deep sleep", DeviceFormatters.formatDuration(deepSleepMs))
-                            MonitorStatRow("Awake ratio", "${((uptimeMs.toFloat() / (uptimeMs + deepSleepMs).coerceAtLeast(1L)) * 100).roundToInt()}%")
                         }
                     }
                 }
@@ -418,7 +533,7 @@ private fun MonitorOverviewTab(
             ) {
                 Column(modifier = Modifier.padding(18.dp)) {
                     Text(
-                        text = "Battery life",
+                        text = "Battery life from ${info.level}%",
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.SemiBold,
                         color = accent
@@ -431,31 +546,47 @@ private fun MonitorOverviewTab(
                         MonitorMiniTile(
                             label = "With your usage",
                             value = if (drainRate != null && drainRate > 0.2f) {
-                                String.format(Locale.US, "%.1f h", 100f / drainRate)
+                                formatHoursMinutes(info.level / drainRate)
                             } else "Collecting…",
                             modifier = Modifier.weight(1f)
                         )
                         MonitorMiniTile(
                             label = "Screen on only",
-                            value = if (drainRate != null && drainRate > 0.2f) {
-                                String.format(Locale.US, "%.1f h", 100f / (drainRate * 1.4f))
+                            value = if (onDrain != null && onDrain > 0.2f) {
+                                formatHoursMinutes(info.level / onDrain)
+                            } else if (drainRate != null && drainRate > 0.2f) {
+                                formatHoursMinutes(info.level / (drainRate * 1.4f))
                             } else "After 20m",
                             modifier = Modifier.weight(1f)
                         )
                     }
                     Spacer(modifier = Modifier.height(8.dp))
-                    MonitorMiniTile(
-                        label = "Standby estimate",
-                        value = if (drainRate != null && drainRate > 0.2f) {
-                            String.format(Locale.US, "%.0f h", 100f / (drainRate * 0.25f).coerceAtLeast(0.4f))
-                        } else "After 1 h screen off",
-                        modifier = Modifier.fillMaxWidth()
-                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        MonitorMiniTile(
+                            label = "Standby",
+                            value = if (offDrain != null && offDrain > 0.1f) {
+                                formatHoursMinutes(info.level / offDrain)
+                            } else if (drainRate != null && drainRate > 0.2f) {
+                                formatHoursMinutes(info.level / (drainRate * 0.25f).coerceAtLeast(0.4f))
+                            } else "After 1h off",
+                            modifier = Modifier.weight(1f)
+                        )
+                        MonitorMiniTile(
+                            label = "Screen on share",
+                            value = if (sotMs + offMs > 0L) {
+                                "${((sotMs.toFloat() / totalTracked) * 100).roundToInt()}% of time"
+                            } else "—",
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
                 }
             }
         }
 
-        // Battery level chart
+        // Battery level chart + timeline swimlanes
         item {
             Surface(
                 modifier = Modifier.fillMaxWidth(),
@@ -482,6 +613,10 @@ private fun MonitorOverviewTab(
                         currentLevel = info.level,
                         accent = accent
                     )
+                    if (samples.size >= 2) {
+                        Spacer(modifier = Modifier.height(12.dp))
+                        ActivitySwimlaneStrip(samples = samples, accent = accent)
+                    }
                 }
             }
         }
@@ -491,22 +626,32 @@ private fun MonitorOverviewTab(
 }
 
 @Composable
-private fun MonitorChargingTab(info: BatteryInfo, summary: BatteryMonitorSummary?) {
+private fun MonitorChargingTab(
+    info: BatteryInfo,
+    summary: BatteryMonitorSummary?,
+    onEnsureMonitorStarted: () -> Unit
+) {
     val context = LocalContext.current
-    val prefs = remember { context.getSharedPreferences("devspec_battery_monitor", Context.MODE_PRIVATE) }
-    var alarmEnabled by remember { mutableStateOf(prefs.getBoolean("alarm_enabled", false)) }
-    var alarmThreshold by remember { mutableIntStateOf(prefs.getInt("alarm_threshold", 80)) }
+    val initialPrefs = remember { BatteryMonitorService.getAlarmPrefs(context) }
+    var alarmEnabled by remember { mutableStateOf(initialPrefs.first) }
+    var alarmThreshold by remember { mutableIntStateOf(initialPrefs.second) }
 
     val accent = MaterialTheme.colorScheme.primary
+    val powerColor = Color(0xFFF59E0B)
     val samples = summary?.samples.orEmpty()
     val chargingSamples = samples.filter { it.isCharging }
+    val sessions = summary?.chargingSessions.orEmpty()
+    val lastSession = summary?.lastChargeSession
+    val dailyStats = summary?.dailyChargingStats.orEmpty()
     val isCharging = info.status.equals("Charging", true)
+    val designMah = info.capacityEstimateMah ?: 4500
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
+        // Hero card: Last charge or live charging delta
         item {
             Surface(
                 modifier = Modifier.fillMaxWidth(),
@@ -517,10 +662,14 @@ private fun MonitorChargingTab(info: BatteryInfo, summary: BatteryMonitorSummary
                 Column(modifier = Modifier.padding(18.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
-                            text = "${info.level}%",
+                            text = if (lastSession != null && !isCharging) {
+                                "+${lastSession.chargedPercent}%"
+                            } else {
+                                "${info.level}%"
+                            },
                             style = MaterialTheme.typography.displayMedium.copy(
                                 fontFeatureSettings = "tnum",
-                                fontSize = 52.sp
+                                fontSize = 48.sp
                             ),
                             fontWeight = FontWeight.Light,
                             color = accent
@@ -528,27 +677,39 @@ private fun MonitorChargingTab(info: BatteryInfo, summary: BatteryMonitorSummary
                         Spacer(modifier = Modifier.width(18.dp))
                         Column {
                             Text(
-                                text = info.status,
+                                text = if (isCharging) info.status else if (lastSession != null) "Last charge" else info.status,
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.SemiBold,
                                 color = accent
                             )
                             Text(
-                                text = if (isCharging) info.plugged else "Your next charge will show here",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                text = when {
+                                    isCharging -> info.plugged
+                                    lastSession != null -> DeviceFormatters.formatDuration(lastSession.durationMs)
+                                    else -> "Your next charge will show here"
+                                },
+                                style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
+                                color = MaterialTheme.colorScheme.onSurface
                             )
+                            if (!isCharging && lastSession != null) {
+                                Text(
+                                    text = formatRelativeAgo(lastSession.endTimeMs),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
                         }
                     }
                     Spacer(modifier = Modifier.height(10.dp))
                     Text(
                         text = buildString {
+                            append("Now: ")
                             info.currentMa?.let { append(String.format(Locale.US, "%+.0f mA", it)) }
                             if (info.voltageMv > 0) {
-                                if (isNotEmpty()) append(" · ")
+                                append(" · ")
                                 append(String.format(Locale.US, "%.2f V", info.voltageMv / 1000f))
                             }
-                            if (isNotEmpty()) append(" · ")
+                            append(" · ")
                             append(String.format(Locale.US, "%.1f°C", info.temperatureC))
                         },
                         style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"),
@@ -558,7 +719,7 @@ private fun MonitorChargingTab(info: BatteryInfo, summary: BatteryMonitorSummary
             }
         }
 
-        // Charge alarm card
+        // Real Charge alarm card wired to BatteryMonitorService
         item {
             Surface(
                 modifier = Modifier.fillMaxWidth(),
@@ -606,7 +767,8 @@ private fun MonitorChargingTab(info: BatteryInfo, summary: BatteryMonitorSummary
                             checked = alarmEnabled,
                             onCheckedChange = { checked ->
                                 alarmEnabled = checked
-                                prefs.edit().putBoolean("alarm_enabled", checked).apply()
+                                BatteryMonitorService.setAlarmPrefs(context, checked, alarmThreshold)
+                                if (checked) onEnsureMonitorStarted()
                             }
                         )
                     }
@@ -617,7 +779,7 @@ private fun MonitorChargingTab(info: BatteryInfo, summary: BatteryMonitorSummary
                             onValueChange = {
                                 val snapped = ((it / 5f).roundToInt() * 5).coerceIn(50, 100)
                                 alarmThreshold = snapped
-                                prefs.edit().putInt("alarm_threshold", snapped).apply()
+                                BatteryMonitorService.setAlarmPrefs(context, alarmEnabled, snapped)
                             },
                             valueRange = 50f..100f
                         )
@@ -626,7 +788,60 @@ private fun MonitorChargingTab(info: BatteryInfo, summary: BatteryMonitorSummary
             }
         }
 
-        // Charge curve
+        // Last charge session Details grid
+        if (lastSession != null) {
+            item {
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(22.dp),
+                    color = MaterialTheme.colorScheme.surface,
+                    tonalElevation = 1.dp
+                ) {
+                    Column(modifier = Modifier.padding(18.dp)) {
+                        Text(
+                            text = "Details",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = accent
+                        )
+                        Spacer(modifier = Modifier.height(10.dp))
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            MonitorMiniTile(
+                                label = "Charged",
+                                value = "+${lastSession.chargedPercent}% · ${lastSession.estimatedMah(designMah)} mAh",
+                                modifier = Modifier.weight(1f)
+                            )
+                            MonitorMiniTile(
+                                label = "Duration",
+                                value = DeviceFormatters.formatDuration(lastSession.durationMs),
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            MonitorMiniTile(
+                                label = "Average power",
+                                value = if (lastSession.avgPowerW > 0.1f) String.format(Locale.US, "%.1f W", lastSession.avgPowerW) else "—",
+                                modifier = Modifier.weight(1f)
+                            )
+                            MonitorMiniTile(
+                                label = "Peak power",
+                                value = if (lastSession.peakPowerW > 0.1f) String.format(Locale.US, "%.1f W", lastSession.peakPowerW) else "—",
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                        Spacer(modifier = Modifier.height(8.dp))
+                        MonitorMiniTile(
+                            label = "Max temperature",
+                            value = String.format(Locale.US, "%.1f°C", lastSession.maxTempC),
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+                }
+            }
+        }
+
+        // Charge curve (dual-series: Level % + Power W)
         item {
             Surface(
                 modifier = Modifier.fillMaxWidth(),
@@ -635,18 +850,38 @@ private fun MonitorChargingTab(info: BatteryInfo, summary: BatteryMonitorSummary
                 tonalElevation = 1.dp
             ) {
                 Column(modifier = Modifier.padding(18.dp)) {
-                    Text(
-                        text = "Charge curve",
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.SemiBold,
-                        color = accent
-                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "Charge curve",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = accent
+                        )
+                        if (chargingSamples.size >= 2) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Box(Modifier.size(8.dp).clip(CircleShape).background(accent))
+                                    Spacer(Modifier.width(4.dp))
+                                    Text("Level", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Box(Modifier.size(8.dp).clip(CircleShape).background(powerColor))
+                                    Spacer(Modifier.width(4.dp))
+                                    Text("Power", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                            }
+                        }
+                    }
                     Spacer(modifier = Modifier.height(12.dp))
                     if (chargingSamples.size >= 2) {
-                        BatteryHistoryChart(
+                        ChargeCurveDualChart(
                             samples = chargingSamples,
-                            currentLevel = info.level,
-                            accent = accent
+                            levelColor = accent,
+                            powerColor = powerColor
                         )
                     } else {
                         Box(
@@ -677,7 +912,7 @@ private fun MonitorChargingTab(info: BatteryInfo, summary: BatteryMonitorSummary
             }
         }
 
-        // Last 7 days summary
+        // Real Last 7 days bar chart & metrics
         item {
             Surface(
                 modifier = Modifier.fillMaxWidth(),
@@ -693,49 +928,291 @@ private fun MonitorChargingTab(info: BatteryInfo, summary: BatteryMonitorSummary
                         color = accent
                     )
                     Spacer(modifier = Modifier.height(14.dp))
-                    val days = listOf("M", "T", "W", "T", "F", "S", "S")
+                    val maxPct = (dailyStats.maxOfOrNull { it.chargedPercent } ?: 0).coerceAtLeast(10)
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceEvenly
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(78.dp),
+                        horizontalArrangement = Arrangement.SpaceEvenly,
+                        verticalAlignment = Alignment.Bottom
                     ) {
-                        days.forEachIndexed { i, day ->
-                            val isToday = i == days.lastIndex
+                        dailyStats.forEach { stat ->
+                            val barH = if (stat.chargedPercent > 0) {
+                                (stat.chargedPercent.toFloat() / maxPct * 52f).coerceIn(10f, 52f).dp
+                            } else 4.dp
                             Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                if (stat.chargedPercent > 0) {
+                                    Text(
+                                        text = "+${stat.chargedPercent}%",
+                                        style = MaterialTheme.typography.labelSmall.copy(
+                                            fontFeatureSettings = "tnum",
+                                            fontSize = 8.5.sp
+                                        ),
+                                        color = accent
+                                    )
+                                    Spacer(modifier = Modifier.height(2.dp))
+                                }
                                 Box(
                                     modifier = Modifier
                                         .width(24.dp)
-                                        .height(if (isToday && chargingSamples.isNotEmpty()) 26.dp else 4.dp)
-                                        .clip(RoundedCornerShape(3.dp))
+                                        .height(barH)
+                                        .clip(RoundedCornerShape(4.dp))
                                         .background(
-                                            if (isToday && chargingSamples.isNotEmpty()) accent
+                                            if (stat.chargedPercent > 0) accent
                                             else MaterialTheme.colorScheme.surfaceVariant
                                         )
                                 )
                                 Spacer(modifier = Modifier.height(6.dp))
                                 Text(
-                                    text = day,
+                                    text = stat.dayInitial,
                                     style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = if (isToday) FontWeight.Bold else FontWeight.Normal,
-                                    color = if (isToday) accent else MaterialTheme.colorScheme.onSurfaceVariant
+                                    fontWeight = if (stat.isToday) FontWeight.Bold else FontWeight.Normal,
+                                    color = if (stat.isToday) accent else MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
                         }
                     }
                     Spacer(modifier = Modifier.height(14.dp))
+                    val totalCharges = dailyStats.sumOf { it.chargesCount }
+                    val totalTimeMs = dailyStats.sumOf { it.chargingTimeMs }
+                    val totalChargedPct = dailyStats.sumOf { it.chargedPercent }
+                    val avgWValues = dailyStats.map { it.avgPowerW }.filter { it > 0.1f }
+                    val avgPower7d = if (avgWValues.isNotEmpty()) avgWValues.average().toFloat() else 0f
+
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        MonitorMiniTile("Samples", "${chargingSamples.size}", Modifier.weight(1f))
-                        MonitorMiniTile("Current power", info.powerWatts?.let { String.format(Locale.US, "%.1f W", kotlin.math.abs(it)) } ?: "—", Modifier.weight(1f))
+                        MonitorMiniTile("Charges", "$totalCharges", Modifier.weight(1f))
+                        MonitorMiniTile("Time charging", if (totalTimeMs > 0L) DeviceFormatters.formatDuration(totalTimeMs) else "—", Modifier.weight(1f))
                     }
                     Spacer(modifier = Modifier.height(8.dp))
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        MonitorMiniTile("Voltage", String.format(Locale.US, "%.2f V", info.voltageMv / 1000f), Modifier.weight(1f))
-                        MonitorMiniTile("Plugged", info.plugged, Modifier.weight(1f))
+                        MonitorMiniTile(
+                            "Charged",
+                            if (totalChargedPct > 0) "+$totalChargedPct% · ${(totalChargedPct / 100f * designMah).roundToInt()} mAh" else "—",
+                            Modifier.weight(1f)
+                        )
+                        MonitorMiniTile(
+                            "Average power",
+                            if (avgPower7d > 0.1f) String.format(Locale.US, "%.1f W", avgPower7d) else info.powerWatts?.let { String.format(Locale.US, "%.1f W", kotlin.math.abs(it)) } ?: "—",
+                            Modifier.weight(1f)
+                        )
+                    }
+                }
+            }
+        }
+
+        // Charging session history
+        if (sessions.isNotEmpty()) {
+            item {
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(22.dp),
+                    color = MaterialTheme.colorScheme.surface,
+                    tonalElevation = 1.dp
+                ) {
+                    Column(modifier = Modifier.padding(18.dp)) {
+                        Text(
+                            text = "History",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = accent
+                        )
+                        Spacer(modifier = Modifier.height(10.dp))
+                        val dateFmt = remember { SimpleDateFormat("MMM d, HH:mm", Locale.getDefault()) }
+                        sessions.take(10).forEachIndexed { idx, s ->
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 8.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = dateFmt.format(Date(s.startTimeMs)),
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = FontWeight.Medium,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                    Text(
+                                        text = "${s.startLevel}% → ${s.endLevel}% · ${DeviceFormatters.formatDuration(s.durationMs)}",
+                                        style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                Column(horizontalAlignment = Alignment.End) {
+                                    Text(
+                                        text = if (s.avgPowerW > 0.1f) String.format(Locale.US, "%.1f W", s.avgPowerW) else "+${s.chargedPercent}%",
+                                        style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"),
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = accent
+                                    )
+                                    Text(
+                                        text = String.format(Locale.US, "%d mAh · %.1f°C", s.estimatedMah(designMah), s.maxTempC),
+                                        style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                            if (idx < sessions.take(10).lastIndex) {
+                                HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant)
+                            }
+                        }
                     }
                 }
             }
         }
 
         item { Spacer(modifier = Modifier.height(8.dp)) }
+    }
+}
+
+private fun formatHoursMinutes(hours: Float): String {
+    val totalMin = (hours * 60f).roundToInt().coerceAtLeast(0)
+    val h = totalMin / 60
+    val m = totalMin % 60
+    return if (h > 0) "${h}h ${m}m" else "${m}m"
+}
+
+private fun formatRelativeAgo(timeMs: Long): String {
+    val diffMin = ((System.currentTimeMillis() - timeMs) / 60_000L).coerceAtLeast(0L)
+    return when {
+        diffMin < 1L -> "Just now"
+        diffMin < 60L -> "$diffMin min ago"
+        diffMin < 24 * 60L -> "${diffMin / 60L}h ago"
+        else -> "${diffMin / (24 * 60L)}d ago"
+    }
+}
+
+@Composable
+private fun ActivitySwimlaneStrip(
+    samples: List<BatterySample>,
+    accent: Color
+) {
+    val screenOffColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f)
+    val chargingColor = Color(0xFFF59E0B)
+    val trackColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
+
+    Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+        SwimlaneRow("Screen on", samples, accent, trackColor) { it.isScreenOn && !it.isCharging }
+        SwimlaneRow("Screen off", samples, screenOffColor, trackColor) { !it.isScreenOn && !it.isCharging }
+        SwimlaneRow("Charging", samples, chargingColor, trackColor) { it.isCharging }
+    }
+}
+
+@Composable
+private fun SwimlaneRow(
+    label: String,
+    samples: List<BatterySample>,
+    activeColor: Color,
+    trackColor: Color,
+    predicate: (BatterySample) -> Boolean
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.5.sp),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.width(64.dp)
+        )
+        Canvas(
+            modifier = Modifier
+                .weight(1f)
+                .height(6.dp)
+                .clip(RoundedCornerShape(3.dp))
+        ) {
+            drawRect(color = trackColor)
+            val n = samples.size.coerceAtLeast(1)
+            val segW = size.width / n
+            samples.forEachIndexed { idx, s ->
+                if (predicate(s)) {
+                    drawRect(
+                        color = activeColor,
+                        topLeft = Offset(idx * segW, 0f),
+                        size = Size(segW.coerceAtLeast(2f), size.height)
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ChargeCurveDualChart(
+    samples: List<BatterySample>,
+    levelColor: Color,
+    powerColor: Color
+) {
+    val gridColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+    val maxPower = (samples.maxOfOrNull { kotlin.math.abs(it.powerWatts) } ?: 10f).coerceAtLeast(5f)
+
+    Canvas(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(145.dp)
+    ) {
+        val w = size.width
+        val h = size.height
+        val step = (w / (samples.size - 1).coerceAtLeast(1))
+
+        // Subtle horizontal grid lines
+        listOf(0.25f, 0.5f, 0.75f).forEach { frac ->
+            val y = h * frac
+            drawLine(
+                color = gridColor,
+                start = Offset(0f, y),
+                end = Offset(w, y),
+                strokeWidth = 0.75.dp.toPx(),
+                pathEffect = PathEffect.dashPathEffect(floatArrayOf(6f, 6f))
+            )
+        }
+
+        // Level % area + line
+        val levelPath = Path()
+        val fillPath = Path()
+        samples.forEachIndexed { i, s ->
+            val x = i * step
+            val y = h - (s.level.coerceIn(0, 100) / 100f) * h
+            if (i == 0) {
+                levelPath.moveTo(x, y)
+                fillPath.moveTo(x, h)
+                fillPath.lineTo(x, y)
+            } else {
+                levelPath.lineTo(x, y)
+                fillPath.lineTo(x, y)
+            }
+        }
+        fillPath.lineTo((samples.size - 1) * step, h)
+        fillPath.close()
+
+        drawPath(
+            path = fillPath,
+            brush = Brush.verticalGradient(
+                colors = listOf(levelColor.copy(alpha = 0.28f), Color.Transparent)
+            )
+        )
+        drawPath(
+            path = levelPath,
+            color = levelColor,
+            style = Stroke(width = 2.2.dp.toPx(), cap = StrokeCap.Round)
+        )
+
+        // Power (W) curve overlay
+        if (samples.any { kotlin.math.abs(it.powerWatts) > 0.2f }) {
+            val powerPath = Path()
+            samples.forEachIndexed { i, s ->
+                val x = i * step
+                val y = h - (kotlin.math.abs(s.powerWatts) / (maxPower * 1.15f)).coerceIn(0f, 1f) * h
+                if (i == 0) powerPath.moveTo(x, y) else powerPath.lineTo(x, y)
+            }
+            drawPath(
+                path = powerPath,
+                color = powerColor,
+                style = Stroke(width = 1.8.dp.toPx(), cap = StrokeCap.Round)
+            )
+        }
     }
 }
 

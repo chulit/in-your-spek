@@ -175,7 +175,10 @@ class FloatingMonitorService : Service() {
                             level = bat.level,
                             tempC = bat.temperatureC,
                             isCharging = bat.status == "Charging" || bat.status == "Full",
-                            isScreenOn = pm.isInteractive
+                            isScreenOn = pm.isInteractive,
+                            currentMa = bat.currentMa?.toInt() ?: 0,
+                            voltageMv = bat.voltageMv,
+                            powerWatts = bat.powerWatts ?: 0f
                         )
                     }
                     tickCount++
