@@ -1,5 +1,6 @@
 package id.devspec.app.ui.screens
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.clickable
@@ -18,12 +19,16 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.Storage
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
@@ -31,6 +36,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -39,12 +45,19 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import id.devspec.app.data.model.DiskPartition
 import id.devspec.app.data.model.FeatureFlag
 import id.devspec.app.data.util.BrandInfo
 import id.devspec.app.data.util.DeviceFormatters
@@ -97,6 +110,7 @@ fun HardwareScreen(viewModel: DeviceViewModel) {
     var filter by remember { mutableStateOf(HardwareSection.ALL) }
     var audioExpanded by remember { mutableStateOf(false) }
     var videoExpanded by remember { mutableStateOf(true) }
+    var showPartitionsDialog by remember { mutableStateOf(false) }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -327,22 +341,16 @@ fun HardwareScreen(viewModel: DeviceViewModel) {
 
                 Spacer(modifier = Modifier.height(6.dp))
                 SectionHeader(title = "Storage")
-                TonalGroup {
-                    UsageMeter(
-                        label = "Internal storage",
-                        primaryValue = "${DeviceFormatters.formatBytes(stoUsed)} / ${DeviceFormatters.formatBytes(hw.storageTotalBytes)}",
-                        secondaryValue = "${DeviceFormatters.formatBytes(hw.storageAvailableBytes)} free",
-                        progress = stoPct,
-                        color = MaterialTheme.colorScheme.primary,
-                        showDivider = true
-                    )
-                    DataRow(
-                        label = "Filesystem (/data)",
-                        value = ext?.storageFilesystem ?: "Unknown",
-                        monospace = true,
-                        showDivider = false
-                    )
-                }
+                StorageBreakdownCard(
+                    storageType = ext?.storageType ?: "UFS",
+                    filesystem = ext?.storageFilesystem ?: "f2fs",
+                    blockSizeBytes = ext?.storageBlockSizeBytes ?: 4096L,
+                    dataTotalBytes = hw.storageTotalBytes,
+                    dataUsedBytes = stoUsed,
+                    dataFreeBytes = hw.storageAvailableBytes,
+                    systemTotalBytes = ext?.systemTotalBytes ?: 0L,
+                    onOpenPartitions = { showPartitionsDialog = true }
+                )
             }
         }
 
@@ -414,6 +422,13 @@ fun HardwareScreen(viewModel: DeviceViewModel) {
         }
 
         item { Spacer(modifier = Modifier.height(8.dp)) }
+    }
+
+    if (showPartitionsDialog) {
+        DiskPartitionsDialog(
+            partitions = ext?.diskPartitions.orEmpty(),
+            onDismiss = { showPartitionsDialog = false }
+        )
     }
 }
 
@@ -522,6 +537,371 @@ private fun ExpandableListSection(
         }
         if (showDivider) {
             HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant)
+        }
+    }
+}
+
+@Composable
+private fun StorageBreakdownCard(
+    storageType: String,
+    filesystem: String,
+    blockSizeBytes: Long,
+    dataTotalBytes: Long,
+    dataUsedBytes: Long,
+    dataFreeBytes: Long,
+    systemTotalBytes: Long,
+    onOpenPartitions: () -> Unit
+) {
+    val accent = MaterialTheme.colorScheme.primary
+    val systemColor = accent.copy(alpha = 0.58f)
+    val freeColor = MaterialTheme.colorScheme.surfaceVariant
+    val combinedTotal = (dataTotalBytes + systemTotalBytes).coerceAtLeast(1L)
+    val combinedUsed = (dataUsedBytes + systemTotalBytes).coerceAtMost(combinedTotal)
+    val appsFrac = (dataUsedBytes.toFloat() / combinedTotal).coerceIn(0f, 1f)
+    val sysFrac = (systemTotalBytes.toFloat() / combinedTotal).coerceIn(0f, 1f - appsFrac)
+    val dataUsedFrac = if (dataTotalBytes > 0L) (dataUsedBytes.toFloat() / dataTotalBytes).coerceIn(0f, 1f) else 0f
+    val blockKb = (blockSizeBytes / 1024L).coerceAtLeast(1L)
+
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(22.dp),
+        color = MaterialTheme.colorScheme.surface,
+        tonalElevation = 1.dp
+    ) {
+        Column(modifier = Modifier.padding(18.dp)) {
+            DataRow(label = "Type", value = storageType)
+            DataRow(
+                label = "Size",
+                value = DeviceFormatters.formatBytes(combinedTotal),
+                showDivider = false
+            )
+
+            Spacer(modifier = Modifier.height(6.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(
+                    text = "${DeviceFormatters.formatBytes(combinedUsed)} used",
+                    style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
+                    fontWeight = FontWeight.Medium,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Text(
+                    text = "${DeviceFormatters.formatBytes(combinedTotal)} total",
+                    style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            Spacer(modifier = Modifier.height(7.dp))
+
+            // 3-segment bar: Apps and data | System | Free
+            Canvas(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(14.dp)
+                    .clip(RoundedCornerShape(7.dp))
+            ) {
+                drawRect(color = freeColor, size = size)
+                val appsW = size.width * appsFrac
+                val sysW = size.width * sysFrac
+                if (appsW > 0f) {
+                    drawRect(color = accent, topLeft = Offset.Zero, size = Size(appsW, size.height))
+                }
+                if (sysW > 0f) {
+                    drawRect(color = systemColor, topLeft = Offset(appsW, 0f), size = Size(sysW, size.height))
+                }
+            }
+
+            Spacer(modifier = Modifier.height(10.dp))
+            StorageLegendRow(dotColor = accent, label = "Apps and data", value = DeviceFormatters.formatBytes(dataUsedBytes))
+            StorageLegendRow(dotColor = systemColor, label = "System", value = DeviceFormatters.formatBytes(systemTotalBytes))
+            StorageLegendRow(dotColor = freeColor, label = "Free", value = DeviceFormatters.formatBytes(dataFreeBytes))
+
+            Spacer(modifier = Modifier.height(12.dp))
+            HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant)
+            Spacer(modifier = Modifier.height(12.dp))
+
+            Text(
+                text = "Internal storage",
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+                color = accent
+            )
+            Spacer(modifier = Modifier.height(4.dp))
+            DataRow(label = "Filesystem", value = filesystem, monospace = true)
+            DataRow(label = "Block size", value = "$blockKb kB", showDivider = false)
+
+            Spacer(modifier = Modifier.height(6.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(
+                    text = "/data",
+                    style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Text(
+                    text = "${DeviceFormatters.formatBytes(dataTotalBytes)} total",
+                    style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(
+                    text = "${DeviceFormatters.formatBytes(dataUsedBytes)} used",
+                    style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Text(
+                    text = "${DeviceFormatters.formatBytes(dataFreeBytes)} free",
+                    style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            Spacer(modifier = Modifier.height(7.dp))
+            Canvas(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(12.dp)
+            ) {
+                val r = CornerRadius(6.dp.toPx(), 6.dp.toPx())
+                drawRoundRect(color = freeColor, cornerRadius = r)
+                if (dataUsedFrac > 0f) {
+                    drawRoundRect(
+                        color = accent,
+                        size = Size(size.width * dataUsedFrac, size.height),
+                        cornerRadius = r
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(16.dp))
+            Surface(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(50))
+                    .clickable(onClick = onOpenPartitions),
+                shape = RoundedCornerShape(50),
+                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f)
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Storage,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Text(
+                        text = "Disk partitions",
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer
+                    )
+                    Icon(
+                        imageVector = Icons.Rounded.ChevronRight,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f),
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun StorageLegendRow(dotColor: Color, label: String, value: String) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 3.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                modifier = Modifier
+                    .size(10.dp)
+                    .clip(CircleShape)
+                    .background(dotColor)
+            )
+            Spacer(modifier = Modifier.width(8.dp))
+            Text(
+                text = label,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        Text(
+            text = value,
+            style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
+            fontWeight = FontWeight.Medium,
+            color = MaterialTheme.colorScheme.onSurface
+        )
+    }
+}
+
+@Composable
+private fun DiskPartitionsDialog(
+    partitions: List<DiskPartition>,
+    onDismiss: () -> Unit
+) {
+    val accent = MaterialTheme.colorScheme.primary
+    val track = MaterialTheme.colorScheme.surfaceVariant
+
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Surface(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 28.dp),
+            shape = RoundedCornerShape(24.dp),
+            color = MaterialTheme.colorScheme.surface,
+            tonalElevation = 2.dp
+        ) {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp, vertical = 16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(36.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Storage,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                    Text(
+                        text = "Disk partitions",
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.SemiBold,
+                        color = accent,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Text(
+                        text = "${partitions.size}",
+                        style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+
+                HorizontalDivider(thickness = 0.75.dp, color = MaterialTheme.colorScheme.outlineVariant)
+
+                Column(
+                    modifier = Modifier
+                        .weight(1f, fill = false)
+                        .verticalScroll(rememberScrollState())
+                        .padding(horizontal = 20.dp, vertical = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(16.dp)
+                ) {
+                    if (partitions.isEmpty()) {
+                        Text(
+                            text = "No readable block partitions reported by the system.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(vertical = 24.dp)
+                        )
+                    } else {
+                        partitions.forEach { p ->
+                            val frac = if (p.totalBytes > 0L) (p.usedBytes.toFloat() / p.totalBytes).coerceIn(0f, 1f) else 0f
+                            Column(modifier = Modifier.fillMaxWidth()) {
+                                Text(
+                                    text = p.mountPoint,
+                                    style = MaterialTheme.typography.titleSmall.copy(fontFamily = FontFamily.Monospace),
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = accent,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Spacer(modifier = Modifier.height(6.dp))
+                                DataRow(label = "Partition", value = p.device, monospace = true, showDivider = false)
+                                DataRow(label = "Filesystem", value = p.filesystem, monospace = true, showDivider = false)
+                                Spacer(modifier = Modifier.height(4.dp))
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Text(
+                                        text = DeviceFormatters.formatBytes(p.totalBytes),
+                                        style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                    Text(
+                                        text = if (p.isReadOnly) "read only" else "read write",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Text(
+                                        text = "${DeviceFormatters.formatBytes(p.usedBytes)} used",
+                                        style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                    Text(
+                                        text = "${DeviceFormatters.formatBytes(p.freeBytes)} free",
+                                        style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                Spacer(modifier = Modifier.height(6.dp))
+                                Canvas(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(8.dp)
+                                ) {
+                                    val r = CornerRadius(4.dp.toPx(), 4.dp.toPx())
+                                    drawRoundRect(color = track, cornerRadius = r)
+                                    if (frac > 0f) {
+                                        drawRoundRect(
+                                            color = accent,
+                                            size = Size(size.width * frac, size.height),
+                                            cornerRadius = r
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                HorizontalDivider(thickness = 0.75.dp, color = MaterialTheme.colorScheme.outlineVariant)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 8.dp),
+                    horizontalArrangement = Arrangement.End
+                ) {
+                    TextButton(onClick = onDismiss) {
+                        Text("OK", fontWeight = FontWeight.SemiBold)
+                    }
+                }
+            }
         }
     }
 }

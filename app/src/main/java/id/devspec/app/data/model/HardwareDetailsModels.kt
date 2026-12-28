@@ -17,6 +17,17 @@ data class CodecSummary(
     val videoCodecs: List<String>
 )
 
+data class DiskPartition(
+    val mountPoint: String,
+    val device: String,
+    val filesystem: String,
+    val totalBytes: Long,
+    val freeBytes: Long,
+    val isReadOnly: Boolean
+) {
+    val usedBytes: Long get() = (totalBytes - freeBytes).coerceAtLeast(0L)
+}
+
 data class HardwareExtendedDetails(
     val cpuClusters: List<CpuCluster>,
     val vulkanVersion: String?,
@@ -36,5 +47,9 @@ data class HardwareExtendedDetails(
     val audioSampleRateHz: Int?,
     val audioBufferFrames: Int?,
     val codecs: CodecSummary,
-    val otherFeatures: List<FeatureFlag>
+    val otherFeatures: List<FeatureFlag>,
+    val storageType: String = "UFS",
+    val storageBlockSizeBytes: Long = 4096L,
+    val systemTotalBytes: Long = 0L,
+    val diskPartitions: List<DiskPartition> = emptyList()
 )

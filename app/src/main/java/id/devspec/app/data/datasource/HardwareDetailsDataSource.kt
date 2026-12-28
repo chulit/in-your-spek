@@ -7,10 +7,13 @@ import android.hardware.display.DisplayManager
 import android.media.AudioManager
 import android.media.MediaCodecList
 import android.os.Build
+import android.os.Environment
+import android.os.StatFs
 import android.util.DisplayMetrics
 import android.view.Display
 import id.devspec.app.data.model.CodecSummary
 import id.devspec.app.data.model.CpuCluster
+import id.devspec.app.data.model.DiskPartition
 import id.devspec.app.data.model.FeatureFlag
 import id.devspec.app.data.model.HardwareExtendedDetails
 import kotlin.math.abs
@@ -92,6 +95,16 @@ class HardwareDetailsDataSource(
             FeatureFlag("GPS", pm.hasSystemFeature(PackageManager.FEATURE_LOCATION_GPS))
         )
 
+        val partitions = readDiskPartitions()
+        val storageType = detectStorageType()
+        val blockSize = runCatching { StatFs(Environment.getDataDirectory().path).blockSizeLong }.getOrDefault(4096L)
+        val systemMountPrefixes = setOf("/", "/system", "/system_ext", "/vendor", "/product", "/odm", "/vendor_dlkm", "/system_dlkm", "/odm_dlkm", "/apex", "/mnt/vendor")
+        val seenDevs = mutableSetOf<String>()
+        val systemBytes = partitions
+            .filter { p -> p.mountPoint in systemMountPrefixes || p.mountPoint.startsWith("/system/") || p.mountPoint.startsWith("/vendor/") }
+            .filter { seenDevs.add(it.device) }
+            .sumOf { it.totalBytes }
+
         return HardwareExtendedDetails(
             cpuClusters = clusters,
             vulkanVersion = vulkanVersion,
@@ -111,7 +124,11 @@ class HardwareDetailsDataSource(
             audioSampleRateHz = sampleRate,
             audioBufferFrames = framesPerBuf,
             codecs = codecs,
-            otherFeatures = otherFlags
+            otherFeatures = otherFlags,
+            storageType = storageType,
+            storageBlockSizeBytes = blockSize,
+            systemTotalBytes = systemBytes,
+            diskPartitions = partitions
         )
     }
 
@@ -238,6 +255,76 @@ class HardwareDetailsDataSource(
             parts.size >= 3 && parts[1] == "/data"
         } ?: return "f2fs / ext4"
         return dataMount.split(Regex("\\s+")).getOrNull(2) ?: "Unknown"
+    }
+
+    private fun detectStorageType(): String {
+        val bootDevice = runCatching {
+            val sp = Class.forName("android.os.SystemProperties")
+            sp.getMethod("get", String::class.java).invoke(null, "ro.boot.bootdevice") as? String
+        }.getOrNull().orEmpty().lowercase()
+        val hasUfsMount = SafeSysReader.readLines("/proc/mounts").any {
+            it.contains("ufs", ignoreCase = true) || it.contains("/dev/block/sd")
+        }
+        return when {
+            bootDevice.contains("ufs") || hasUfsMount -> "UFS"
+            bootDevice.contains("emmc") || bootDevice.contains("mmc") -> "eMMC"
+            else -> "Flash"
+        }
+    }
+
+    private fun readDiskPartitions(): List<DiskPartition> {
+        val ignoredFs = setOf(
+            "tmpfs", "devtmpfs", "proc", "sysfs", "devpts", "cgroup", "cgroup2",
+            "bpf", "pstore", "tracefs", "debugfs", "securityfs", "selinuxfs",
+            "configfs", "fusectl", "binfmt_misc", "functionfs", "binder",
+            "adb", "overlay", "pipefs", "sockfs", "mqueue", "hugetlbfs"
+        )
+        val lines = SafeSysReader.readLines("/proc/mounts")
+        val seenMounts = mutableSetOf<String>()
+        val result = mutableListOf<DiskPartition>()
+
+        for (line in lines) {
+            val parts = line.split(Regex("\\s+"))
+            if (parts.size < 4) continue
+            val dev = parts[0]
+            val mount = parts[1]
+            val fs = parts[2]
+            val opts = parts[3]
+
+            if (fs.lowercase() in ignoredFs) continue
+            if (!dev.startsWith("/dev/block/")) continue
+            if (mount.startsWith("/apex/") || mount.startsWith("/dev/") || mount.startsWith("/mnt/runtime/")) continue
+            if (!seenMounts.add(mount)) continue
+
+            val stat = runCatching { StatFs(mount) }.getOrNull() ?: continue
+            val total = stat.totalBytes
+            if (total <= 0L) continue
+            val free = stat.availableBytes.coerceIn(0L, total)
+            val isRo = opts.split(",").any { it == "ro" }
+
+            result.add(
+                DiskPartition(
+                    mountPoint = mount,
+                    device = dev,
+                    filesystem = fs,
+                    totalBytes = total,
+                    freeBytes = free,
+                    isReadOnly = isRo
+                )
+            )
+        }
+
+        val priority = mapOf(
+            "/" to 0,
+            "/mnt/rescue" to 1,
+            "/system_ext" to 2,
+            "/system" to 3,
+            "/vendor" to 4,
+            "/product" to 5,
+            "/odm" to 6,
+            "/data" to 7
+        )
+        return result.sortedWith(compareBy({ priority[it.mountPoint] ?: 99 }, { it.mountPoint }))
     }
 
     private fun readCodecs(): CodecSummary = runCatching {
