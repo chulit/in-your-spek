@@ -98,6 +98,7 @@ fun DevSpecNavHost(
 
     var availableUpdate by remember { mutableStateOf<AppUpdateInfo?>(null) }
     var updateDismissed by remember { mutableStateOf(false) }
+    var hideTopBarForDetail by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
         val result = withContext(Dispatchers.IO) {
@@ -124,7 +125,7 @@ fun DevSpecNavHost(
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
-            if (!isAppDetail) {
+            if (!isAppDetail && !hideTopBarForDetail) {
                 TopAppBar(
                     title = {
                         Text(
@@ -197,7 +198,12 @@ fun DevSpecNavHost(
             }
             composable(DevSpecRoute.NETWORK.route) { NetworkScreen(viewModel) }
             composable(DevSpecRoute.CAMERA.route) { CameraScreen(viewModel) }
-            composable(DevSpecRoute.SENSORS.route) { SensorsScreen(viewModel) }
+            composable(DevSpecRoute.SENSORS.route) {
+                SensorsScreen(
+                    viewModel = viewModel,
+                    onDetailVisibleChange = { hideTopBarForDetail = it }
+                )
+            }
             composable(DevSpecRoute.APPS.route) {
                 AppsScreen(
                     viewModel = viewModel,

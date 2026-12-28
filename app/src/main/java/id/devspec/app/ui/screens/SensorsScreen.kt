@@ -27,7 +27,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -54,6 +56,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -108,7 +111,10 @@ private enum class SensorFilter(val label: String) {
 }
 
 @Composable
-fun SensorsScreen(viewModel: DeviceViewModel) {
+fun SensorsScreen(
+    viewModel: DeviceViewModel,
+    onDetailVisibleChange: ((Boolean) -> Unit)? = null
+) {
     val sensors by viewModel.sensors.collectAsStateWithLifecycle()
     val history by viewModel.sensorHistory.collectAsStateWithLifecycle()
     val battery by viewModel.battery.collectAsStateWithLifecycle()
@@ -116,6 +122,15 @@ fun SensorsScreen(viewModel: DeviceViewModel) {
     var activeDetail by remember { mutableStateOf<SensorDetailTarget?>(null) }
     var searchQuery by remember { mutableStateOf("") }
     var filter by remember { mutableStateOf(SensorFilter.ALL) }
+    val listState = rememberLazyListState()
+
+    LaunchedEffect(activeDetail) {
+        onDetailVisibleChange?.invoke(activeDetail != null)
+    }
+
+    DisposableEffect(Unit) {
+        onDispose { onDetailVisibleChange?.invoke(false) }
+    }
 
     val tempHistory = remember { mutableStateListOf<Float>() }
     LaunchedEffect(battery?.temperatureC) {
@@ -143,6 +158,7 @@ fun SensorsScreen(viewModel: DeviceViewModel) {
                 onSearchChange = { searchQuery = it },
                 filter = filter,
                 onFilterChange = { filter = it },
+                listState = listState,
                 onOpenTemperatures = { activeDetail = SensorDetailTarget.Temperatures },
                 onOpenSensor = { item ->
                     viewModel.selectSensor(item.type)
@@ -171,6 +187,7 @@ private fun SensorsListView(
     onSearchChange: (String) -> Unit,
     filter: SensorFilter,
     onFilterChange: (SensorFilter) -> Unit,
+    listState: LazyListState,
     onOpenTemperatures: () -> Unit,
     onOpenSensor: (SensorItem) -> Unit
 ) {
@@ -204,6 +221,7 @@ private fun SensorsListView(
     }
 
     LazyColumn(
+        state = listState,
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)

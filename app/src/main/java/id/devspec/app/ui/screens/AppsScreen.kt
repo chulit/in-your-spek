@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -50,6 +51,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -90,10 +92,11 @@ fun AppsScreen(
     val apps by viewModel.apps.collectAsStateWithLifecycle()
     val loading by viewModel.appsLoading.collectAsStateWithLifecycle()
 
-    var selectedTab by remember { mutableStateOf(AppCategoryTab.USER) }
-    var sortMode by remember { mutableStateOf(AppSortMode.NAME) }
-    var query by remember { mutableStateOf("") }
+    var selectedTab by rememberSaveable { mutableStateOf(AppCategoryTab.USER) }
+    var sortMode by rememberSaveable { mutableStateOf(AppSortMode.NAME) }
+    var query by rememberSaveable { mutableStateOf("") }
     var selectedApp by remember { mutableStateOf<AppItem?>(null) }
+    val listState = rememberLazyListState()
 
     LaunchedEffect(Unit) {
         viewModel.loadAppsIfNeeded()
@@ -166,6 +169,7 @@ fun AppsScreen(
         }
 
         LazyColumn(
+            state = listState,
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
