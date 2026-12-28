@@ -23,12 +23,16 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
+import android.net.Uri
 import androidx.navigation.NavGraph.Companion.findStartDestination
+import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import androidx.navigation.navArgument
 import id.devspec.app.data.util.ThemePreferences
+import id.devspec.app.ui.screens.AppDetailScreen
 import id.devspec.app.ui.screens.AppsScreen
 import id.devspec.app.ui.screens.BatteryMonitorScreen
 import id.devspec.app.ui.screens.BatteryScreen
@@ -77,32 +81,35 @@ fun DevSpecNavHost(
     val navController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route ?: DevSpecRoute.DASHBOARD.route
+    val isAppDetail = currentRoute.startsWith("app_detail/")
     val currentScreen = DevSpecRoute.entries.firstOrNull { it.route == currentRoute } ?: DevSpecRoute.DASHBOARD
-    val isTopLevel = currentScreen in bottomTabs
+    val isTopLevel = currentScreen in bottomTabs && !isAppDetail
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
-            TopAppBar(
-                title = {
-                    Text(
-                        text = if (currentScreen == DevSpecRoute.DASHBOARD) "DevSpec" else currentScreen.title,
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                },
-                navigationIcon = {
-                    if (!isTopLevel) {
-                        IconButton(onClick = { navController.popBackStack() }) {
-                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+            if (!isAppDetail) {
+                TopAppBar(
+                    title = {
+                        Text(
+                            text = if (currentScreen == DevSpecRoute.DASHBOARD) "DevSpec" else currentScreen.title,
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    },
+                    navigationIcon = {
+                        if (!isTopLevel) {
+                            IconButton(onClick = { navController.popBackStack() }) {
+                                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                            }
                         }
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.background,
-                    titleContentColor = MaterialTheme.colorScheme.onBackground
+                    },
+                    colors = TopAppBarDefaults.topAppBarColors(
+                        containerColor = MaterialTheme.colorScheme.background,
+                        titleContentColor = MaterialTheme.colorScheme.onBackground
+                    )
                 )
-            )
+            }
         },
         bottomBar = {
             if (isTopLevel) {
@@ -155,7 +162,24 @@ fun DevSpecNavHost(
             composable(DevSpecRoute.NETWORK.route) { NetworkScreen(viewModel) }
             composable(DevSpecRoute.CAMERA.route) { CameraScreen(viewModel) }
             composable(DevSpecRoute.SENSORS.route) { SensorsScreen(viewModel) }
-            composable(DevSpecRoute.APPS.route) { AppsScreen(viewModel) }
+            composable(DevSpecRoute.APPS.route) {
+                AppsScreen(
+                    viewModel = viewModel,
+                    onOpenAppDetail = { pkg ->
+                        navController.navigate("app_detail/${Uri.encode(pkg)}")
+                    }
+                )
+            }
+            composable(
+                route = "app_detail/{pkg}",
+                arguments = listOf(navArgument("pkg") { type = NavType.StringType })
+            ) { entry ->
+                val pkg = entry.arguments?.getString("pkg")?.let { Uri.decode(it) }.orEmpty()
+                AppDetailScreen(
+                    packageName = pkg,
+                    onBack = { navController.popBackStack() }
+                )
+            }
             composable(DevSpecRoute.BENCHMARKS.route) { BenchmarksScreen(viewModel) }
             composable(DevSpecRoute.TESTS.route) { TestsScreen(viewModel) }
             composable(DevSpecRoute.TOOLS.route) { ToolsScreen(viewModel) }

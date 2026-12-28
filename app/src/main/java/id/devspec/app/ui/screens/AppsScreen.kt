@@ -83,7 +83,10 @@ private enum class AppSortMode(val label: String) {
 }
 
 @Composable
-fun AppsScreen(viewModel: DeviceViewModel) {
+fun AppsScreen(
+    viewModel: DeviceViewModel,
+    onOpenAppDetail: ((String) -> Unit)? = null
+) {
     val apps by viewModel.apps.collectAsStateWithLifecycle()
     val loading by viewModel.appsLoading.collectAsStateWithLifecycle()
 
@@ -97,7 +100,7 @@ fun AppsScreen(viewModel: DeviceViewModel) {
     }
 
     val currentDetail = selectedApp
-    if (currentDetail != null) {
+    if (currentDetail != null && onOpenAppDetail == null) {
         AppDetailScreen(
             packageName = currentDetail.packageName,
             onBack = { selectedApp = null }
@@ -249,7 +252,13 @@ fun AppsScreen(viewModel: DeviceViewModel) {
                     AppEntryCard(
                         app = app,
                         showSystemBadge = selectedTab == AppCategoryTab.ALL && app.isSystemApp,
-                        onClick = { selectedApp = app }
+                        onClick = {
+                            if (onOpenAppDetail != null) {
+                                onOpenAppDetail(app.packageName)
+                            } else {
+                                selectedApp = app
+                            }
+                        }
                     )
                 }
             }
