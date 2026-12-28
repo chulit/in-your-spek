@@ -133,7 +133,16 @@ data class CameraDeviceInfo(
     val whiteBalanceModes: List<String> = emptyList(),
     val sceneModes: List<String> = emptyList(),
     val colorEffects: List<String> = emptyList(),
-    val maxFaceCount: Int = 0
+    val maxFaceCount: Int = 0,
+    val videoProfiles: List<VideoProfile> = emptyList(),
+    val maxVideoFps: Int = 0,
+    val hdrVideoFormats: List<String> = emptyList(),
+    val supportsHighSpeedVideo: Boolean = false
+)
+
+data class VideoProfile(
+    val resolutionLabel: String,
+    val fpsList: List<Int>
 )
 
 data class SensorItem(

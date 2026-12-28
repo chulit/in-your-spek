@@ -3,8 +3,11 @@ package id.devspec.app.data.datasource
 import android.content.Context
 import android.hardware.camera2.CameraCharacteristics
 import android.hardware.camera2.CameraManager
+import android.hardware.camera2.params.DynamicRangeProfiles
+import android.media.MediaRecorder
 import android.os.Build
 import id.devspec.app.data.model.CameraDeviceInfo
+import id.devspec.app.data.model.VideoProfile
 import java.util.Locale
 import kotlin.math.atan
 import kotlin.math.sqrt
@@ -173,6 +176,9 @@ class CameraDataSource(private val context: Context) {
                 else -> "Unknown"
             }
 
+            val (videoProfiles, maxVideoFps, supportsHighSpeed) = extractVideoProfiles(chars)
+            val hdrVideoFormats = extractHdrVideoFormats(chars)
+
             CameraDeviceInfo(
                 id = id,
                 facing = facing,
@@ -203,10 +209,97 @@ class CameraDataSource(private val context: Context) {
                 whiteBalanceModes = awbModes,
                 sceneModes = sceneModes,
                 colorEffects = colorEffects,
-                maxFaceCount = maxFaces
+                maxFaceCount = maxFaces,
+                videoProfiles = videoProfiles,
+                maxVideoFps = maxVideoFps,
+                hdrVideoFormats = hdrVideoFormats,
+                supportsHighSpeedVideo = supportsHighSpeed
             )
         }
     }.getOrDefault(emptyList())
+
+    private fun extractVideoProfiles(chars: CameraCharacteristics): Triple<List<VideoProfile>, Int, Boolean> {
+        val streamMap = chars.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP)
+            ?: return Triple(emptyList(), 0, false)
+
+        val buckets = linkedMapOf<String, MutableSet<Int>>()
+        val targetFps = (chars.get(CameraCharacteristics.CONTROL_AE_AVAILABLE_TARGET_FPS_RANGES) ?: emptyArray())
+            .map { it.upper }
+            .filter { it in 20..240 }
+            .toSortedSet()
+
+        val videoSizes = runCatching { streamMap.getOutputSizes(MediaRecorder::class.java) }.getOrNull() ?: emptyArray()
+        for (size in videoSizes) {
+            val label = videoBucketLabel(size.width, size.height) ?: continue
+            val set = buckets.getOrPut(label) { sortedSetOf() }
+            if (targetFps.isNotEmpty()) {
+                val minFrameNs = runCatching { streamMap.getOutputMinFrameDuration(MediaRecorder::class.java, size) }
+                    .getOrDefault(0L)
+                val maxCapFps = if (minFrameNs > 0L) (1_000_000_000.0 / minFrameNs).toInt() else 60
+                targetFps.filter { it <= maxCapFps + 1 }.forEach { set.add(it) }
+            }
+            if (set.isEmpty()) set.add(30)
+        }
+
+        val hsSizes = runCatching { streamMap.highSpeedVideoSizes }.getOrNull() ?: emptyArray()
+        val hasHighSpeed = hsSizes.isNotEmpty()
+        for (size in hsSizes) {
+            val label = videoBucketLabel(size.width, size.height) ?: continue
+            val set = buckets.getOrPut(label) { sortedSetOf() }
+            val ranges = runCatching { streamMap.getHighSpeedVideoFpsRangesFor(size) }.getOrNull() ?: emptyArray()
+            ranges.forEach { r ->
+                if (r.upper >= 60) set.add(r.upper)
+            }
+        }
+
+        val order = listOf("8K", "4K", "2K", "1080p", "720p")
+        val profiles = order.mapNotNull { label ->
+            val fps = buckets[label]?.filter { it in listOf(24, 25, 30, 50, 60, 120, 240, 480) || it >= 24 }
+                ?.distinct()?.sorted()
+            if (fps.isNullOrEmpty()) null else VideoProfile(label, fps)
+        }
+        val maxFps = profiles.flatMap { it.fpsList }.maxOrNull() ?: 0
+        return Triple(profiles, maxFps, hasHighSpeed)
+    }
+
+    private fun videoBucketLabel(w: Int, h: Int): String? {
+        val longEdge = maxOf(w, h)
+        val shortEdge = minOf(w, h)
+        return when {
+            longEdge >= 7680 && shortEdge >= 4320 -> "8K"
+            longEdge >= 3840 && shortEdge >= 2160 -> "4K"
+            longEdge >= 2560 && shortEdge >= 1440 -> "2K"
+            longEdge >= 1920 && shortEdge >= 1080 -> "1080p"
+            longEdge >= 1280 && shortEdge >= 720 -> "720p"
+            else -> null
+        }
+    }
+
+    private fun extractHdrVideoFormats(chars: CameraCharacteristics): List<String> {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            val drp = runCatching {
+                chars.get(CameraCharacteristics.REQUEST_AVAILABLE_DYNAMIC_RANGE_PROFILES)
+            }.getOrNull()
+            val supported = drp?.supportedProfiles ?: emptySet()
+            val out = mutableListOf<String>()
+            if (DynamicRangeProfiles.DOLBY_VISION_10B_HDR_REF in supported ||
+                DynamicRangeProfiles.DOLBY_VISION_10B_HDR_REF_PO in supported ||
+                DynamicRangeProfiles.DOLBY_VISION_10B_HDR_OEM in supported ||
+                DynamicRangeProfiles.DOLBY_VISION_8B_HDR_REF in supported
+            ) out.add("Dolby Vision")
+            if (DynamicRangeProfiles.HDR10 in supported) out.add("HDR10")
+            if (DynamicRangeProfiles.HDR10_PLUS in supported) out.add("HDR10+")
+            if (DynamicRangeProfiles.HLG10 in supported) out.add("HLG")
+            if (out.isNotEmpty()) return out
+        }
+        val caps = chars.get(CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES) ?: IntArray(0)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            caps.contains(CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES_DYNAMIC_RANGE_TEN_BIT)
+        ) {
+            return listOf("10-bit HDR")
+        }
+        return emptyList()
+    }
 
     private fun formatExposure(ns: Long): String {
         if (ns <= 0L) return "—"
