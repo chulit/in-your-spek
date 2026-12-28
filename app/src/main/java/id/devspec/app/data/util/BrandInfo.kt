@@ -9,7 +9,8 @@ data class DeviceBrandStyle(
     val badgeTextColor: Long,
     val displayTitle: String,
     @DrawableRes val logoRes: Int? = null,
-    val logoTintable: Boolean = false
+    val logoTintable: Boolean = false,
+    val logoFullBleed: Boolean = false
 )
 
 /**
@@ -26,7 +27,7 @@ object BrandInfo {
         val combined = "$brand $manufacturer $model".lowercase()
         val match = when {
             combined.contains("poco") ->
-                BrandSpec("POCO", 0xFFFFD000L, 0xFF000000L, R.drawable.logo_poco, false)
+                BrandSpec("POCO", 0xFFFFD000L, 0xFF000000L, R.drawable.logo_poco, false, fullBleed = true)
             combined.contains("redmi") ->
                 BrandSpec("Redmi", 0xFFFF6700L, 0xFFFFFFFFL, R.drawable.logo_redmi, false)
             combined.contains("xiaomi") || brand.equals("mi", ignoreCase = true) ->
@@ -95,7 +96,8 @@ object BrandInfo {
             badgeTextColor = match.fg,
             displayTitle = displayTitle,
             logoRes = match.logoRes,
-            logoTintable = match.tintable
+            logoTintable = match.tintable,
+            logoFullBleed = match.fullBleed
         )
     }
 
@@ -127,7 +129,8 @@ object BrandInfo {
             badgeTextColor = match.fg,
             displayTitle = manufacturer.orEmpty(),
             logoRes = match.logoRes,
-            logoTintable = match.tintable
+            logoTintable = match.tintable,
+            logoFullBleed = match.fullBleed
         )
     }
 
@@ -150,13 +153,15 @@ object BrandInfo {
             badgeTextColor = match.fg,
             displayTitle = gpuName.orEmpty(),
             logoRes = match.logoRes,
-            logoTintable = match.tintable
+            logoTintable = match.tintable,
+            logoFullBleed = match.fullBleed
         )
     }
 
     @DrawableRes
     fun androidLogoRes(sdkInt: Int): Int = when {
-        sdkInt >= 36 -> R.drawable.logo_android_16
+        sdkInt >= 37 -> R.drawable.logo_android_17
+        sdkInt == 36 -> R.drawable.logo_android_16
         sdkInt == 35 -> R.drawable.logo_android_15
         sdkInt == 34 -> R.drawable.logo_android_14
         else -> R.drawable.logo_android
@@ -182,6 +187,7 @@ object BrandInfo {
         val bg: Long,
         val fg: Long,
         @DrawableRes val logoRes: Int?,
-        val tintable: Boolean
+        val tintable: Boolean,
+        val fullBleed: Boolean = false
     )
 }
