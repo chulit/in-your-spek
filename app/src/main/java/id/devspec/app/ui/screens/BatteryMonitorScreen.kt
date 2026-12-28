@@ -106,6 +106,7 @@ fun BatteryMonitorScreen(viewModel: DeviceViewModel) {
     LaunchedEffect(Unit) {
         hasUsageAccess = UsageStatsDataSource(context).hasUsageAccess()
         viewModel.refreshToolsData()
+        viewModel.refreshStage5Tools()
     }
 
     DisposableEffect(lifecycleOwner) {
@@ -113,6 +114,7 @@ fun BatteryMonitorScreen(viewModel: DeviceViewModel) {
             if (event == Lifecycle.Event.ON_RESUME) {
                 hasUsageAccess = UsageStatsDataSource(context).hasUsageAccess()
                 viewModel.refreshToolsData()
+                viewModel.refreshStage5Tools()
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -170,6 +172,7 @@ fun BatteryMonitorScreen(viewModel: DeviceViewModel) {
                 onRefresh = {
                     hasUsageAccess = UsageStatsDataSource(context).hasUsageAccess()
                     viewModel.refreshToolsData()
+                    viewModel.refreshStage5Tools()
                 }
             )
             MonitorTab.HEALTH -> MonitorHealthTab(info = info, summary = summary)
