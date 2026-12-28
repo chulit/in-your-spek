@@ -130,6 +130,13 @@ data class SimCardInfo(
     val networkType: String
 )
 
+data class SimProfileInfo(
+    val displayName: String,
+    val stateLabel: String,
+    val isActive: Boolean,
+    val isEmbedded: Boolean
+)
+
 data class NetworkInfo(
     val isConnected: Boolean,
     val transportType: String,
@@ -178,7 +185,8 @@ data class NetworkInfo(
     val defaultVoiceSim: String? = null,
     val defaultSmsSim: String? = null,
     val simCards: List<SimCardInfo> = emptyList(),
-    val hasPhonePermission: Boolean = false
+    val hasPhonePermission: Boolean = false,
+    val simProfiles: List<SimProfileInfo> = emptyList()
 )
 
 data class CameraDeviceInfo(

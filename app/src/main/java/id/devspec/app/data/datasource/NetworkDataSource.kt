@@ -14,6 +14,7 @@ import android.telephony.TelephonyManager
 import androidx.core.content.ContextCompat
 import id.devspec.app.data.model.NetworkInfo
 import id.devspec.app.data.model.SimCardInfo
+import id.devspec.app.data.model.SimProfileInfo
 import java.net.Inet4Address
 import java.net.Inet6Address
 import java.util.Locale
@@ -181,6 +182,9 @@ class NetworkDataSource(private val context: Context) {
 
         // Subscriptions / Dual SIM
         val simCards = mutableListOf<SimCardInfo>()
+        val simProfiles = mutableListOf<SimProfileInfo>()
+        val activeSubIds = mutableSetOf<Int>()
+        val seenProfileIds = mutableSetOf<Int>()
         var defaultDataSim: String? = null
         var defaultVoiceSim: String? = null
         var defaultSmsSim: String? = null
@@ -193,12 +197,29 @@ class NetworkDataSource(private val context: Context) {
             val smsSubId = SubscriptionManager.getDefaultSmsSubscriptionId()
 
             subs.forEach { sub ->
+                activeSubIds.add(sub.subscriptionId)
                 val carrierName = sub.carrierName?.toString()?.takeIf { it.isNotBlank() }
                     ?: sub.displayName?.toString().orEmpty().ifBlank { "Carrier" }
-                val label = "SIM ${sub.simSlotIndex + 1} ($carrierName)"
+                val slotNum = sub.simSlotIndex + 1
+                val label = "SIM $slotNum ($carrierName)"
                 if (sub.subscriptionId == dataSubId) defaultDataSim = label
                 if (sub.subscriptionId == voiceSubId) defaultVoiceSim = label
                 if (sub.subscriptionId == smsSubId) defaultSmsSim = label
+
+                val isEmbedded = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                    runCatching { sub.isEmbedded }.getOrDefault(false)
+                } else false
+
+                if (seenProfileIds.add(sub.subscriptionId)) {
+                    simProfiles.add(
+                        SimProfileInfo(
+                            displayName = carrierName,
+                            stateLabel = "SIM $slotNum",
+                            isActive = true,
+                            isEmbedded = isEmbedded
+                        )
+                    )
+                }
 
                 val subTm = runCatching { tm.createForSubscriptionId(sub.subscriptionId) }.getOrDefault(tm)
                 val mccMnc = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
@@ -212,13 +233,45 @@ class NetworkDataSource(private val context: Context) {
 
                 simCards.add(
                     SimCardInfo(
-                        slotIndex = sub.simSlotIndex + 1,
+                        slotIndex = slotNum,
                         state = "Ready",
                         carrier = carrierName,
                         operatorCode = mccMnc,
                         countryIso = sub.countryIso?.uppercase(Locale.US)?.ifBlank { "—" } ?: "—",
                         isRoaming = sub.dataRoaming == SubscriptionManager.DATA_ROAMING_ENABLE,
                         networkType = netTypeStr
+                    )
+                )
+            }
+
+            // Collect disabled / inactive eSIM & SIM profiles
+            val extraSubs = mutableListOf<android.telephony.SubscriptionInfo>()
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                runCatching { extraSubs.addAll(sm.accessibleSubscriptionInfoList.orEmpty()) }
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                runCatching {
+                    @Suppress("UNCHECKED_CAST")
+                    val allMethod = sm.javaClass.getMethod("getAllSubscriptionInfoList")
+                    val allList = allMethod.invoke(sm) as? List<android.telephony.SubscriptionInfo>
+                    if (allList != null) extraSubs.addAll(allList)
+                }
+            }
+            extraSubs.forEach { sub ->
+                if (sub.subscriptionId in activeSubIds) return@forEach
+                if (!seenProfileIds.add(sub.subscriptionId)) return@forEach
+                val name = sub.displayName?.toString()?.takeIf { it.isNotBlank() }
+                    ?: sub.carrierName?.toString()?.takeIf { it.isNotBlank() }
+                    ?: "SIM Profile"
+                val isEmbedded = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                    runCatching { sub.isEmbedded }.getOrDefault(true)
+                } else true
+                simProfiles.add(
+                    SimProfileInfo(
+                        displayName = name,
+                        stateLabel = "Disabled",
+                        isActive = false,
+                        isEmbedded = isEmbedded
                     )
                 )
             }
@@ -238,6 +291,11 @@ class NetworkDataSource(private val context: Context) {
                 )
             )
         }
+
+        // Sort: disabled first (matching reference screenshot), then active SIM 1 / SIM 2
+        val orderedProfiles = simProfiles.sortedWith(
+            compareBy<SimProfileInfo> { if (it.isActive) 1 else 0 }.thenBy { it.stateLabel }
+        )
 
         return NetworkInfo(
             isConnected = isConnected,
@@ -288,7 +346,8 @@ class NetworkDataSource(private val context: Context) {
             hasPhonePermission = ContextCompat.checkSelfPermission(
                 context,
                 Manifest.permission.READ_PHONE_STATE
-            ) == PackageManager.PERMISSION_GRANTED
+            ) == PackageManager.PERMISSION_GRANTED,
+            simProfiles = orderedProfiles
         )
     }
 
