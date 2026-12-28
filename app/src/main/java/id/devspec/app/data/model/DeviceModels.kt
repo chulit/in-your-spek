@@ -123,7 +123,11 @@ data class SensorItem(
     val typeName: String,
     val powerMa: Float,
     val resolution: Float,
-    val maxRange: Float
+    val maxRange: Float,
+    val isWakeUp: Boolean = false,
+    val minDelayUs: Int = 0,
+    val version: Int = 1,
+    val reportingMode: String = "Continuous"
 )
 
 data class SensorLiveReading(
