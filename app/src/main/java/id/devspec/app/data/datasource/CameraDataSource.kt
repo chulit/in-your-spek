@@ -13,11 +13,39 @@ class CameraDataSource(private val context: Context) {
 
     fun readCameras(): List<CameraDeviceInfo> = runCatching {
         val cm = context.getSystemService(Context.CAMERA_SERVICE) as CameraManager
-        val ids = cm.cameraIdList
-        var rearIndex = 0
+        val discoveredIds = linkedSetOf<String>()
+        cm.cameraIdList.forEach { discoveredIds.add(it) }
 
-        ids.map { id ->
-            val chars = cm.getCameraCharacteristics(id)
+        // Check physicalCameraIds attached to logical cameras (Android 9+)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            cm.cameraIdList.forEach { logicalId ->
+                runCatching {
+                    val logicalChars = cm.getCameraCharacteristics(logicalId)
+                    logicalChars.physicalCameraIds.forEach { physId ->
+                        discoveredIds.add(physId)
+                    }
+                }
+            }
+        }
+
+        // Probe common hidden auxiliary lens IDs (Xiaomi/POCO/MTK often hide ultra-wide/macro/tele at 2..5)
+        for (probeId in listOf("2", "3", "4", "5")) {
+            if (probeId !in discoveredIds) {
+                val exists = runCatching {
+                    cm.getCameraCharacteristics(probeId)
+                    true
+                }.getOrDefault(false)
+                if (exists) {
+                    discoveredIds.add(probeId)
+                }
+            }
+        }
+
+        var rearIndex = 0
+        val seenSignatures = mutableSetOf<String>()
+
+        discoveredIds.mapNotNull { id ->
+            val chars = runCatching { cm.getCameraCharacteristics(id) }.getOrNull() ?: return@mapNotNull null
             val lensFacing = chars.get(CameraCharacteristics.LENS_FACING)
             val facing = when (lensFacing) {
                 CameraCharacteristics.LENS_FACING_BACK -> "Rear"
@@ -27,8 +55,21 @@ class CameraDataSource(private val context: Context) {
             }
 
             val pixelArray = chars.get(CameraCharacteristics.SENSOR_INFO_PIXEL_ARRAY_SIZE)
-            val mp = pixelArray?.let { (it.width.toFloat() * it.height.toFloat()) / 1_000_000f }
+            val maxResArray = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                chars.get(CameraCharacteristics.SENSOR_INFO_PIXEL_ARRAY_SIZE_MAXIMUM_RESOLUTION)
+            } else {
+                null
+            }
+            val displayResArray = maxResArray ?: pixelArray
+            val mp = displayResArray?.let { (it.width.toFloat() * it.height.toFloat()) / 1_000_000f }
             val pixelSizeStr = pixelArray?.let { "${it.width} × ${it.height}" } ?: "Unknown"
+
+            // Skip exact duplicate logical/physical wrappers with identical facing, focal, and pixel array
+            val primaryFocalForKey = chars.get(CameraCharacteristics.LENS_INFO_AVAILABLE_FOCAL_LENGTHS)?.firstOrNull()
+            val sig = "$facing|${primaryFocalForKey?.let { String.format(Locale.US, "%.2f", it) }}|${pixelArray?.width}x${pixelArray?.height}"
+            if (!seenSignatures.add(sig)) {
+                return@mapNotNull null
+            }
 
             val physicalSize = chars.get(CameraCharacteristics.SENSOR_INFO_PHYSICAL_SIZE)
             val sensorDiagMm = physicalSize?.let {
