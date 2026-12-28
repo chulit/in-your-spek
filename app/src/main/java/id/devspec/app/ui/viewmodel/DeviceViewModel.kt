@@ -7,8 +7,11 @@ import id.devspec.app.data.model.AppItem
 import id.devspec.app.data.model.AppUsageEntry
 import id.devspec.app.data.model.BatteryInfo
 import id.devspec.app.data.model.BatteryMonitorSummary
+import id.devspec.app.data.datasource.SuiteBenchmarkEngine
 import id.devspec.app.data.model.BenchmarkResult
 import id.devspec.app.data.model.BenchmarkStage
+import id.devspec.app.data.model.SuiteLiveState
+import id.devspec.app.data.model.SuiteRunResult
 import id.devspec.app.data.model.BluetoothDeviceEntry
 import id.devspec.app.data.model.CameraDeviceInfo
 import id.devspec.app.data.model.DashboardSnapshot
@@ -81,11 +84,48 @@ class DeviceViewModel(private val repository: DeviceRepository) : ViewModel() {
     private val _benchmarkError = MutableStateFlow<String?>(null)
     val benchmarkError: StateFlow<String?> = _benchmarkError.asStateFlow()
 
+    private val _suiteLiveState = MutableStateFlow(SuiteLiveState())
+    val suiteLiveState: StateFlow<SuiteLiveState> = _suiteLiveState.asStateFlow()
+
+    private val _suiteResult = MutableStateFlow<SuiteRunResult?>(null)
+    val suiteResult: StateFlow<SuiteRunResult?> = _suiteResult.asStateFlow()
+
     private var sensorJob: Job? = null
     private var benchmarkJob: Job? = null
+    private var suiteJob: Job? = null
 
     init {
         refreshStaticInfo()
+    }
+
+    fun startSuiteBenchmark(context: android.content.Context) {
+        if (suiteJob?.isActive == true) return
+        val suiteEngine = SuiteBenchmarkEngine(context.applicationContext)
+        _suiteResult.value = null
+        _suiteLiveState.value = SuiteLiveState(isRunning = true, currentSubtestName = "Initializing…")
+        suiteJob = viewModelScope.launch {
+            try {
+                val res = suiteEngine.runFullSuite { live ->
+                    _suiteLiveState.value = live
+                }
+                _suiteResult.value = res
+                _suiteLiveState.value = _suiteLiveState.value.copy(isRunning = false)
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                _suiteLiveState.value = SuiteLiveState(isRunning = false)
+                throw cancelled
+            } catch (err: Throwable) {
+                _suiteLiveState.value = SuiteLiveState(
+                    isRunning = false,
+                    error = err.message ?: "Benchmark failed"
+                )
+            }
+        }
+    }
+
+    fun cancelSuiteBenchmark() {
+        suiteJob?.cancel()
+        suiteJob = null
+        _suiteLiveState.value = SuiteLiveState(isRunning = false)
     }
 
     fun refreshStaticInfo() {
