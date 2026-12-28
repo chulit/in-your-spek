@@ -113,7 +113,27 @@ data class CameraDeviceInfo(
     val isoRange: String?,
     val supportsRaw: Boolean,
     val hasFlash: Boolean,
-    val hardwareLevel: String
+    val hardwareLevel: String,
+    val displayLabel: String = "",
+    val sensorSizeInches: String? = null,
+    val sensorSizeMm: String? = null,
+    val pixelSizeUm: String? = null,
+    val filterArrangement: String? = null,
+    val focal35mmEq: String? = null,
+    val cropFactor: String? = null,
+    val fovHorizontalDeg: String? = null,
+    val shutterSpeedRange: String? = null,
+    val hasOis: Boolean = false,
+    val hasEis: Boolean = false,
+    val hasAeLock: Boolean = false,
+    val hasAwbLock: Boolean = false,
+    val capabilities: List<String> = emptyList(),
+    val exposureModes: List<String> = emptyList(),
+    val autofocusModes: List<String> = emptyList(),
+    val whiteBalanceModes: List<String> = emptyList(),
+    val sceneModes: List<String> = emptyList(),
+    val colorEffects: List<String> = emptyList(),
+    val maxFaceCount: Int = 0
 )
 
 data class SensorItem(

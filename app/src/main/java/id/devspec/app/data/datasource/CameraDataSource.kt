@@ -3,15 +3,23 @@ package id.devspec.app.data.datasource
 import android.content.Context
 import android.hardware.camera2.CameraCharacteristics
 import android.hardware.camera2.CameraManager
+import android.os.Build
 import id.devspec.app.data.model.CameraDeviceInfo
+import java.util.Locale
+import kotlin.math.atan
+import kotlin.math.sqrt
 
 class CameraDataSource(private val context: Context) {
 
     fun readCameras(): List<CameraDeviceInfo> = runCatching {
         val cm = context.getSystemService(Context.CAMERA_SERVICE) as CameraManager
-        cm.cameraIdList.map { id ->
+        val ids = cm.cameraIdList
+        var rearIndex = 0
+
+        ids.map { id ->
             val chars = cm.getCameraCharacteristics(id)
-            val facing = when (chars.get(CameraCharacteristics.LENS_FACING)) {
+            val lensFacing = chars.get(CameraCharacteristics.LENS_FACING)
+            val facing = when (lensFacing) {
                 CameraCharacteristics.LENS_FACING_BACK -> "Rear"
                 CameraCharacteristics.LENS_FACING_FRONT -> "Front"
                 CameraCharacteristics.LENS_FACING_EXTERNAL -> "External"
@@ -22,22 +30,106 @@ class CameraDataSource(private val context: Context) {
             val mp = pixelArray?.let { (it.width.toFloat() * it.height.toFloat()) / 1_000_000f }
             val pixelSizeStr = pixelArray?.let { "${it.width} × ${it.height}" } ?: "Unknown"
 
+            val physicalSize = chars.get(CameraCharacteristics.SENSOR_INFO_PHYSICAL_SIZE)
+            val sensorDiagMm = physicalSize?.let {
+                sqrt(it.width * it.width + it.height * it.height)
+            }
+            val sensorSizeMm = physicalSize?.let {
+                String.format(Locale.US, "%.2f × %.2f mm", it.width, it.height)
+            }
+            val sensorSizeInches = sensorDiagMm?.takeIf { it > 0f }?.let { diag ->
+                // Standard optical sensor format approximation (1" type ≈ 16 mm diagonal)
+                val denom = 16f / diag
+                String.format(Locale.US, "1/%.2f\"", denom)
+            }
+            val pixelSizeUm = if (physicalSize != null && pixelArray != null && pixelArray.width > 0) {
+                String.format(Locale.US, "%.2f µm", (physicalSize.width * 1000f) / pixelArray.width)
+            } else {
+                null
+            }
+
+            val filterArrangement = when (chars.get(CameraCharacteristics.SENSOR_INFO_COLOR_FILTER_ARRANGEMENT)) {
+                CameraCharacteristics.SENSOR_INFO_COLOR_FILTER_ARRANGEMENT_RGGB -> "RGGB"
+                CameraCharacteristics.SENSOR_INFO_COLOR_FILTER_ARRANGEMENT_GRBG -> "GRBG"
+                CameraCharacteristics.SENSOR_INFO_COLOR_FILTER_ARRANGEMENT_GBRG -> "GBRG"
+                CameraCharacteristics.SENSOR_INFO_COLOR_FILTER_ARRANGEMENT_BGGR -> "BGGR"
+                CameraCharacteristics.SENSOR_INFO_COLOR_FILTER_ARRANGEMENT_RGB -> "RGB"
+                else -> {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q &&
+                        chars.get(CameraCharacteristics.SENSOR_INFO_COLOR_FILTER_ARRANGEMENT) ==
+                        CameraCharacteristics.SENSOR_INFO_COLOR_FILTER_ARRANGEMENT_MONO
+                    ) "MONO" else null
+                }
+            }
+
             val apertures = chars.get(CameraCharacteristics.LENS_INFO_AVAILABLE_APERTURES)?.toList() ?: emptyList()
             val focals = chars.get(CameraCharacteristics.LENS_INFO_AVAILABLE_FOCAL_LENGTHS)?.toList() ?: emptyList()
+            val primaryFocal = focals.firstOrNull()
+
+            // 35mm full frame diagonal = 43.2666 mm
+            val cropFactorFloat = sensorDiagMm?.takeIf { it > 0f }?.let { 43.2666f / it }
+            val cropFactorStr = cropFactorFloat?.let { String.format(Locale.US, "%.1fx", it) }
+            val focal35mmFloat = if (primaryFocal != null && cropFactorFloat != null) primaryFocal * cropFactorFloat else null
+            val focal35mmStr = focal35mmFloat?.let { String.format(Locale.US, "%.0f mm", it) }
+            val fovHorizontal = if (primaryFocal != null && primaryFocal > 0f && physicalSize != null) {
+                val deg = 2.0 * atan((physicalSize.width / 2.0) / primaryFocal) * (180.0 / Math.PI)
+                String.format(Locale.US, "%.1f° Horizontal", deg)
+            } else null
+
+            val displayLabel = when {
+                lensFacing == CameraCharacteristics.LENS_FACING_FRONT -> "Front camera"
+                lensFacing == CameraCharacteristics.LENS_FACING_EXTERNAL -> "External camera"
+                lensFacing == CameraCharacteristics.LENS_FACING_BACK -> {
+                    val idx = rearIndex++
+                    when {
+                        idx == 0 -> "Main camera"
+                        focal35mmFloat != null && focal35mmFloat < 21f -> "Ultra wide lens"
+                        focal35mmFloat != null && focal35mmFloat > 45f -> "Telephoto lens"
+                        else -> "Rear camera ${idx + 1}"
+                    }
+                }
+                else -> "Camera $id"
+            }
+
+            val exposureRange = chars.get(CameraCharacteristics.SENSOR_INFO_EXPOSURE_TIME_RANGE)
+            val shutterSpeedRange = exposureRange?.let {
+                "${formatExposure(it.lower)} – ${formatExposure(it.upper)}"
+            }
+
             val iso = chars.get(CameraCharacteristics.SENSOR_INFO_SENSITIVITY_RANGE)
-                ?.let { "ISO ${it.lower} – ${it.upper}" }
+                ?.let { "${it.lower} – ${it.upper}" }
 
             val caps = chars.get(CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES) ?: IntArray(0)
             val supportsRaw = caps.contains(CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES_RAW)
+            val capabilityNames = caps.toList().mapNotNull { mapCapability(it) }.distinct()
+
             val hasFlash = chars.get(CameraCharacteristics.FLASH_INFO_AVAILABLE) == true
+            val oisModes = chars.get(CameraCharacteristics.LENS_INFO_AVAILABLE_OPTICAL_STABILIZATION) ?: IntArray(0)
+            val hasOis = oisModes.any { it == CameraCharacteristics.LENS_OPTICAL_STABILIZATION_MODE_ON }
+            val eisModes = chars.get(CameraCharacteristics.CONTROL_AVAILABLE_VIDEO_STABILIZATION_MODES) ?: IntArray(0)
+            val hasEis = eisModes.any { it == CameraCharacteristics.CONTROL_VIDEO_STABILIZATION_MODE_ON }
+            val hasAeLock = chars.get(CameraCharacteristics.CONTROL_AE_LOCK_AVAILABLE) == true
+            val hasAwbLock = chars.get(CameraCharacteristics.CONTROL_AWB_LOCK_AVAILABLE) == true
+
+            val aeModes = (chars.get(CameraCharacteristics.CONTROL_AE_AVAILABLE_MODES) ?: IntArray(0))
+                .toList().mapNotNull { mapAeMode(it) }.distinct()
+            val afModes = (chars.get(CameraCharacteristics.CONTROL_AF_AVAILABLE_MODES) ?: IntArray(0))
+                .toList().mapNotNull { mapAfMode(it) }.distinct()
+            val awbModes = (chars.get(CameraCharacteristics.CONTROL_AWB_AVAILABLE_MODES) ?: IntArray(0))
+                .toList().mapNotNull { mapAwbMode(it) }.distinct()
+            val sceneModes = (chars.get(CameraCharacteristics.CONTROL_AVAILABLE_SCENE_MODES) ?: IntArray(0))
+                .toList().mapNotNull { mapSceneMode(it) }.distinct()
+            val colorEffects = (chars.get(CameraCharacteristics.CONTROL_AVAILABLE_EFFECTS) ?: IntArray(0))
+                .toList().mapNotNull { mapEffect(it) }.distinct()
+            val maxFaces = chars.get(CameraCharacteristics.STATISTICS_INFO_MAX_FACE_COUNT) ?: 0
 
             val level = when (chars.get(CameraCharacteristics.INFO_SUPPORTED_HARDWARE_LEVEL)) {
-                CameraCharacteristics.INFO_SUPPORTED_HARDWARE_LEVEL_FULL -> "FULL"
-                CameraCharacteristics.INFO_SUPPORTED_HARDWARE_LEVEL_3 -> "LEVEL_3"
-                CameraCharacteristics.INFO_SUPPORTED_HARDWARE_LEVEL_LIMITED -> "LIMITED"
-                CameraCharacteristics.INFO_SUPPORTED_HARDWARE_LEVEL_LEGACY -> "LEGACY"
-                CameraCharacteristics.INFO_SUPPORTED_HARDWARE_LEVEL_EXTERNAL -> "EXTERNAL"
-                else -> "UNKNOWN"
+                CameraCharacteristics.INFO_SUPPORTED_HARDWARE_LEVEL_FULL -> "Full"
+                CameraCharacteristics.INFO_SUPPORTED_HARDWARE_LEVEL_3 -> "Level 3"
+                CameraCharacteristics.INFO_SUPPORTED_HARDWARE_LEVEL_LIMITED -> "Limited"
+                CameraCharacteristics.INFO_SUPPORTED_HARDWARE_LEVEL_LEGACY -> "Legacy"
+                CameraCharacteristics.INFO_SUPPORTED_HARDWARE_LEVEL_EXTERNAL -> "External"
+                else -> "Unknown"
             }
 
             CameraDeviceInfo(
@@ -50,8 +142,123 @@ class CameraDataSource(private val context: Context) {
                 isoRange = iso,
                 supportsRaw = supportsRaw,
                 hasFlash = hasFlash,
-                hardwareLevel = level
+                hardwareLevel = level,
+                displayLabel = displayLabel,
+                sensorSizeInches = sensorSizeInches,
+                sensorSizeMm = sensorSizeMm,
+                pixelSizeUm = pixelSizeUm,
+                filterArrangement = filterArrangement,
+                focal35mmEq = focal35mmStr,
+                cropFactor = cropFactorStr,
+                fovHorizontalDeg = fovHorizontal,
+                shutterSpeedRange = shutterSpeedRange,
+                hasOis = hasOis,
+                hasEis = hasEis,
+                hasAeLock = hasAeLock,
+                hasAwbLock = hasAwbLock,
+                capabilities = capabilityNames,
+                exposureModes = aeModes,
+                autofocusModes = afModes,
+                whiteBalanceModes = awbModes,
+                sceneModes = sceneModes,
+                colorEffects = colorEffects,
+                maxFaceCount = maxFaces
             )
         }
     }.getOrDefault(emptyList())
+
+    private fun formatExposure(ns: Long): String {
+        if (ns <= 0L) return "—"
+        val sec = ns / 1_000_000_000.0
+        return if (sec >= 0.5) {
+            if (sec == sec.toInt().toDouble()) "${sec.toInt()} s"
+            else String.format(Locale.US, "%.1f s", sec)
+        } else {
+            val denom = (1.0 / sec).toInt().coerceAtLeast(1)
+            "1/$denom"
+        }
+    }
+
+    private fun mapCapability(code: Int): String? = when (code) {
+        CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES_MANUAL_SENSOR -> "Manual sensor"
+        CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES_MANUAL_POST_PROCESSING -> "Manual post-processing"
+        CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES_RAW -> "RAW mode"
+        CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES_BURST_CAPTURE -> "Burst"
+        CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES_CONSTRAINED_HIGH_SPEED_VIDEO -> "High speed video"
+        CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES_READ_SENSOR_SETTINGS -> "Read sensor settings"
+        CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES_DEPTH_OUTPUT -> "Depth output"
+        CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES_LOGICAL_MULTI_CAMERA -> "Multi-camera"
+        else -> {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                code == CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES_DYNAMIC_RANGE_TEN_BIT
+            ) "HDR10 / 10-bit" else null
+        }
+    }
+
+    private fun mapAeMode(code: Int): String? = when (code) {
+        CameraCharacteristics.CONTROL_AE_MODE_OFF -> "Manual"
+        CameraCharacteristics.CONTROL_AE_MODE_ON -> "Auto"
+        CameraCharacteristics.CONTROL_AE_MODE_ON_AUTO_FLASH -> "Auto flash"
+        CameraCharacteristics.CONTROL_AE_MODE_ON_ALWAYS_FLASH -> "Flash"
+        CameraCharacteristics.CONTROL_AE_MODE_ON_AUTO_FLASH_REDEYE -> "Red-eye flash"
+        CameraCharacteristics.CONTROL_AE_MODE_ON_EXTERNAL_FLASH -> "External flash"
+        else -> null
+    }
+
+    private fun mapAfMode(code: Int): String? = when (code) {
+        CameraCharacteristics.CONTROL_AF_MODE_OFF -> "Manual"
+        CameraCharacteristics.CONTROL_AF_MODE_AUTO -> "Auto"
+        CameraCharacteristics.CONTROL_AF_MODE_MACRO -> "Macro"
+        CameraCharacteristics.CONTROL_AF_MODE_CONTINUOUS_VIDEO -> "Continuous video"
+        CameraCharacteristics.CONTROL_AF_MODE_CONTINUOUS_PICTURE -> "Continuous picture"
+        CameraCharacteristics.CONTROL_AF_MODE_EDOF -> "EDOF"
+        else -> null
+    }
+
+    private fun mapAwbMode(code: Int): String? = when (code) {
+        CameraCharacteristics.CONTROL_AWB_MODE_OFF -> "Off"
+        CameraCharacteristics.CONTROL_AWB_MODE_AUTO -> "Auto"
+        CameraCharacteristics.CONTROL_AWB_MODE_INCANDESCENT -> "Incandescent"
+        CameraCharacteristics.CONTROL_AWB_MODE_FLUORESCENT -> "Fluorescent"
+        CameraCharacteristics.CONTROL_AWB_MODE_WARM_FLUORESCENT -> "Warm fluorescent"
+        CameraCharacteristics.CONTROL_AWB_MODE_DAYLIGHT -> "Daylight"
+        CameraCharacteristics.CONTROL_AWB_MODE_CLOUDY_DAYLIGHT -> "Cloudy"
+        CameraCharacteristics.CONTROL_AWB_MODE_TWILIGHT -> "Twilight"
+        CameraCharacteristics.CONTROL_AWB_MODE_SHADE -> "Shade"
+        else -> null
+    }
+
+    private fun mapSceneMode(code: Int): String? = when (code) {
+        CameraCharacteristics.CONTROL_SCENE_MODE_FACE_PRIORITY -> "Face priority"
+        CameraCharacteristics.CONTROL_SCENE_MODE_ACTION -> "Action"
+        CameraCharacteristics.CONTROL_SCENE_MODE_PORTRAIT -> "Portrait"
+        CameraCharacteristics.CONTROL_SCENE_MODE_LANDSCAPE -> "Landscape"
+        CameraCharacteristics.CONTROL_SCENE_MODE_NIGHT -> "Night"
+        CameraCharacteristics.CONTROL_SCENE_MODE_NIGHT_PORTRAIT -> "Night portrait"
+        CameraCharacteristics.CONTROL_SCENE_MODE_THEATRE -> "Theatre"
+        CameraCharacteristics.CONTROL_SCENE_MODE_BEACH -> "Beach"
+        CameraCharacteristics.CONTROL_SCENE_MODE_SNOW -> "Snow"
+        CameraCharacteristics.CONTROL_SCENE_MODE_SUNSET -> "Sunset"
+        CameraCharacteristics.CONTROL_SCENE_MODE_STEADYPHOTO -> "Steady"
+        CameraCharacteristics.CONTROL_SCENE_MODE_FIREWORKS -> "Fireworks"
+        CameraCharacteristics.CONTROL_SCENE_MODE_SPORTS -> "Sports"
+        CameraCharacteristics.CONTROL_SCENE_MODE_PARTY -> "Party"
+        CameraCharacteristics.CONTROL_SCENE_MODE_CANDLELIGHT -> "Candlelight"
+        CameraCharacteristics.CONTROL_SCENE_MODE_BARCODE -> "Barcode"
+        CameraCharacteristics.CONTROL_SCENE_MODE_HDR -> "HDR"
+        else -> null
+    }
+
+    private fun mapEffect(code: Int): String? = when (code) {
+        CameraCharacteristics.CONTROL_EFFECT_MODE_OFF -> "Off"
+        CameraCharacteristics.CONTROL_EFFECT_MODE_MONO -> "Mono"
+        CameraCharacteristics.CONTROL_EFFECT_MODE_NEGATIVE -> "Negative"
+        CameraCharacteristics.CONTROL_EFFECT_MODE_SOLARIZE -> "Solarize"
+        CameraCharacteristics.CONTROL_EFFECT_MODE_SEPIA -> "Sepia"
+        CameraCharacteristics.CONTROL_EFFECT_MODE_POSTERIZE -> "Posterize"
+        CameraCharacteristics.CONTROL_EFFECT_MODE_WHITEBOARD -> "Whiteboard"
+        CameraCharacteristics.CONTROL_EFFECT_MODE_BLACKBOARD -> "Blackboard"
+        CameraCharacteristics.CONTROL_EFFECT_MODE_AQUA -> "Aqua"
+        else -> null
+    }
 }
