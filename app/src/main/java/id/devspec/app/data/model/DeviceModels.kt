@@ -177,7 +177,8 @@ data class NetworkInfo(
     val defaultDataSim: String? = null,
     val defaultVoiceSim: String? = null,
     val defaultSmsSim: String? = null,
-    val simCards: List<SimCardInfo> = emptyList()
+    val simCards: List<SimCardInfo> = emptyList(),
+    val hasPhonePermission: Boolean = false
 )
 
 data class CameraDeviceInfo(

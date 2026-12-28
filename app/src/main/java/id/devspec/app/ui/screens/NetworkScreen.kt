@@ -1,6 +1,9 @@
 package id.devspec.app.ui.screens
 
+import android.Manifest
 import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -32,6 +35,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -430,6 +434,41 @@ private fun MobileDetailsCard(net: NetworkInfo) {
                 NetGridPair("Data", net.defaultDataSim ?: "—", "Voice", net.defaultVoiceSim ?: "—")
                 Spacer(modifier = Modifier.height(8.dp))
                 SingleNetField("SMS", net.defaultSmsSim ?: "—")
+            }
+
+            if (!net.hasPhonePermission) {
+                val permLauncher = rememberLauncherForActivityResult(
+                    contract = ActivityResultContracts.RequestPermission()
+                ) { /* Network observer polls automatically and picks up the new permission */ }
+                Spacer(modifier = Modifier.height(14.dp))
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(14.dp),
+                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Dual SIM & network type locked",
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer
+                            )
+                            Text(
+                                text = "Allow Phone permission to show SIM 2, defaults, and 4G/5G type.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f)
+                            )
+                        }
+                        TextButton(onClick = { permLauncher.launch(Manifest.permission.READ_PHONE_STATE) }) {
+                            Text("Allow", fontWeight = FontWeight.SemiBold)
+                        }
+                    }
+                }
             }
 
             if (net.simCards.isNotEmpty()) {

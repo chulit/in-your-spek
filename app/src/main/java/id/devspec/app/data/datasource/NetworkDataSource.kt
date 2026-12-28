@@ -1,5 +1,6 @@
 package id.devspec.app.data.datasource
 
+import android.Manifest
 import android.annotation.SuppressLint
 import android.content.Context
 import android.content.pm.PackageManager
@@ -10,6 +11,7 @@ import android.net.wifi.WifiManager
 import android.os.Build
 import android.telephony.SubscriptionManager
 import android.telephony.TelephonyManager
+import androidx.core.content.ContextCompat
 import id.devspec.app.data.model.NetworkInfo
 import id.devspec.app.data.model.SimCardInfo
 import java.net.Inet4Address
@@ -282,7 +284,11 @@ class NetworkDataSource(private val context: Context) {
             defaultDataSim = defaultDataSim,
             defaultVoiceSim = defaultVoiceSim,
             defaultSmsSim = defaultSmsSim,
-            simCards = simCards
+            simCards = simCards,
+            hasPhonePermission = ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.READ_PHONE_STATE
+            ) == PackageManager.PERMISSION_GRANTED
         )
     }
 
