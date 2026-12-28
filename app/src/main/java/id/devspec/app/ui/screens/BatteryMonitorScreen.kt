@@ -27,15 +27,20 @@ import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.rounded.BatteryChargingFull
 import androidx.compose.material.icons.rounded.Bedtime
 import androidx.compose.material.icons.rounded.Bolt
+import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.NotificationsActive
+import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.Thermostat
 import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material3.Button
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
@@ -43,6 +48,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -73,6 +79,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import id.devspec.app.data.datasource.AppBatteryDetailStats
 import id.devspec.app.data.datasource.UsageStatsDataSource
 import id.devspec.app.data.model.AppUsageEntry
 import id.devspec.app.data.model.BatteryInfo
@@ -84,6 +91,8 @@ import id.devspec.app.ui.components.AppIcon
 import id.devspec.app.ui.components.SectionHeader
 import id.devspec.app.ui.components.StateTag
 import id.devspec.app.ui.viewmodel.DeviceViewModel
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -1216,6 +1225,7 @@ private fun ChargeCurveDualChart(
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun MonitorAppsTab(
     info: BatteryInfo,
@@ -1226,9 +1236,25 @@ private fun MonitorAppsTab(
     val context = LocalContext.current
     val accent = MaterialTheme.colorScheme.primary
     var rangeIdx by remember { mutableIntStateOf(0) }
+    var selectedApp by remember { mutableStateOf<AppUsageEntry?>(null) }
     val ranges = listOf("Unplugged", "24 hours", "7 days", "30 days")
     val totalForegroundMs = usage.sumOf { it.foregroundTimeMs }.coerceAtLeast(1L)
-    val estTotalMah = ((info.capacityEstimateMah ?: 4500) * (100 - info.level).coerceAtLeast(1) / 100f)
+    val designMah = info.capacityEstimateMah ?: 4500
+    val estTotalMah = (designMah * (100 - info.level).coerceAtLeast(1) / 100f)
+
+    selectedApp?.let { app ->
+        val share = (app.foregroundTimeMs.toFloat() / totalForegroundMs).coerceIn(0.01f, 1f)
+        val estAppMah = estTotalMah * share
+        AppBatteryDetailSheet(
+            entry = app,
+            rangeLabel = ranges[rangeIdx],
+            estMah = estAppMah,
+            designMah = designMah,
+            shareOfAllUse = share,
+            accent = accent,
+            onDismiss = { selectedApp = null }
+        )
+    }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -1257,7 +1283,7 @@ private fun MonitorAppsTab(
                     )
                     Spacer(modifier = Modifier.height(8.dp))
                     Text(
-                        text = "Estimated from foreground screen-on time via Usage Access.",
+                        text = "Estimated from foreground screen-on time via Usage Access. Tap an app for details.",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -1342,11 +1368,17 @@ private fun MonitorAppsTab(
                             }
                         }
                     } else {
-                        Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             usage.take(15).forEach { entry ->
                                 val share = (entry.foregroundTimeMs.toFloat() / totalForegroundMs).coerceIn(0.02f, 1f)
                                 val mah = estTotalMah * share
-                                Column(modifier = Modifier.fillMaxWidth()) {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .clickable { selectedApp = entry }
+                                        .padding(vertical = 4.dp, horizontal = 2.dp)
+                                ) {
                                     Row(
                                         modifier = Modifier.fillMaxWidth(),
                                         verticalAlignment = Alignment.CenterVertically
@@ -1386,6 +1418,13 @@ private fun MonitorAppsTab(
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                                             )
                                         }
+                                        Spacer(modifier = Modifier.width(4.dp))
+                                        Icon(
+                                            Icons.Rounded.ChevronRight,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.size(18.dp)
+                                        )
                                     }
                                     Spacer(modifier = Modifier.height(6.dp))
                                     Box(
@@ -1412,6 +1451,344 @@ private fun MonitorAppsTab(
         }
 
         item { Spacer(modifier = Modifier.height(8.dp)) }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun AppBatteryDetailSheet(
+    entry: AppUsageEntry,
+    rangeLabel: String,
+    estMah: Float,
+    designMah: Int,
+    shareOfAllUse: Float,
+    accent: Color,
+    onDismiss: () -> Unit
+) {
+    val context = LocalContext.current
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    var detailStats by remember(entry.packageName) { mutableStateOf<AppBatteryDetailStats?>(null) }
+
+    LaunchedEffect(entry.packageName) {
+        detailStats = withContext(Dispatchers.IO) {
+            UsageStatsDataSource(context).readAppDetail7Days(entry.packageName)
+        }
+    }
+
+    val openAppSettings = {
+        runCatching {
+            val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                data = Uri.parse("package:${entry.packageName}")
+            }
+            context.startActivity(intent)
+        }
+    }
+    val launchApp = {
+        runCatching {
+            val intent = context.packageManager.getLaunchIntentForPackage(entry.packageName)
+            if (intent != null) context.startActivity(intent)
+        }
+    }
+
+    val batteryPct = ((estMah / designMah.coerceAtLeast(1)) * 100f)
+    val screenHours = (entry.foregroundTimeMs / 3_600_000f).coerceAtLeast(0.01f)
+    val drainPerHour = batteryPct / screenHours
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = MaterialTheme.colorScheme.surface,
+        shape = RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 26.dp)
+        ) {
+            // Header: AppIcon + Label + Package + Settings Gear
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                AppIcon(
+                    packageName = entry.packageName,
+                    appLabel = entry.appLabel,
+                    size = 42.dp,
+                    shape = CircleShape
+                )
+                Spacer(modifier = Modifier.width(12.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = entry.appLabel,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = entry.packageName,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                IconButton(onClick = { openAppSettings() }) {
+                    Icon(
+                        Icons.Rounded.Settings,
+                        contentDescription = "App info",
+                        tint = MaterialTheme.colorScheme.onSurface
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(14.dp))
+            HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant)
+            Spacer(modifier = Modifier.height(14.dp))
+
+            // Battery use hero
+            Text(
+                text = "Battery use",
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+                color = accent
+            )
+            Text(
+                text = "$rangeLabel · estimated from its time on screen",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Spacer(modifier = Modifier.height(6.dp))
+            Text(
+                text = String.format(Locale.US, "%.0f mAh", estMah),
+                style = MaterialTheme.typography.displaySmall.copy(fontFeatureSettings = "tnum"),
+                fontWeight = FontWeight.Medium,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            Text(
+                text = String.format(
+                    Locale.US,
+                    "%.0f%% of battery · %.0f%% of all use",
+                    batteryPct.coerceAtLeast(0f),
+                    shareOfAllUse * 100f
+                ),
+                style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+
+            Spacer(modifier = Modifier.height(16.dp))
+
+            // Last 7 days bar chart
+            Text(
+                text = "Last 7 days",
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Spacer(modifier = Modifier.height(10.dp))
+            val points = detailStats?.dailyPoints.orEmpty()
+            val maxMs = (points.maxOfOrNull { it.foregroundMs } ?: 0L).coerceAtLeast(60_000L)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(84.dp),
+                horizontalArrangement = Arrangement.SpaceEvenly,
+                verticalAlignment = Alignment.Bottom
+            ) {
+                if (points.isEmpty()) {
+                    listOf("M", "T", "W", "T", "F", "S", "S").forEach { d ->
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Box(
+                                modifier = Modifier
+                                    .width(24.dp)
+                                    .height(4.dp)
+                                    .clip(RoundedCornerShape(3.dp))
+                                    .background(MaterialTheme.colorScheme.surfaceVariant)
+                            )
+                            Spacer(modifier = Modifier.height(6.dp))
+                            Text(d, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                } else {
+                    points.forEach { pt ->
+                        val barH = if (pt.foregroundMs > 0L) {
+                            (pt.foregroundMs.toFloat() / maxMs * 54f).coerceIn(10f, 54f).dp
+                        } else 4.dp
+                        val dayMah = if (pt.foregroundMs > 0L && entry.foregroundTimeMs > 0L) {
+                            (estMah * (pt.foregroundMs.toFloat() / entry.foregroundTimeMs)).roundToInt()
+                        } else 0
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            if (pt.foregroundMs > 0L) {
+                                Text(
+                                    text = if (dayMah > 0) "${dayMah}m" else DeviceFormatters.formatDuration(pt.foregroundMs),
+                                    style = MaterialTheme.typography.labelSmall.copy(
+                                        fontFeatureSettings = "tnum",
+                                        fontSize = 8.5.sp
+                                    ),
+                                    color = if (pt.isToday) accent else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1
+                                )
+                                Spacer(modifier = Modifier.height(2.dp))
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .width(24.dp)
+                                    .height(barH)
+                                    .clip(RoundedCornerShape(4.dp))
+                                    .background(
+                                        if (pt.foregroundMs > 0L) accent
+                                        else MaterialTheme.colorScheme.surfaceVariant
+                                    )
+                            )
+                            Spacer(modifier = Modifier.height(6.dp))
+                            Text(
+                                text = pt.dayInitial,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = if (pt.isToday) FontWeight.Bold else FontWeight.Normal,
+                                color = if (pt.isToday) accent else MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(16.dp))
+
+            // While on screen
+            Text(
+                text = "While on screen",
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+                color = accent
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Surface(
+                    modifier = Modifier.weight(1f),
+                    shape = RoundedCornerShape(14.dp),
+                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
+                ) {
+                    Column(modifier = Modifier.padding(12.dp)) {
+                        Text("Drain", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Spacer(modifier = Modifier.height(2.dp))
+                        Text(
+                            text = String.format(Locale.US, "%.1f%%/h", drainPerHour.coerceAtMost(99.9f)),
+                            style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"),
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            text = String.format(Locale.US, "%.0f mAh", estMah),
+                            style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+                Surface(
+                    modifier = Modifier.weight(1f),
+                    shape = RoundedCornerShape(14.dp),
+                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
+                ) {
+                    Column(modifier = Modifier.padding(12.dp)) {
+                        Text("Screen time", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Spacer(modifier = Modifier.height(2.dp))
+                        Text(
+                            text = DeviceFormatters.formatDuration(entry.foregroundTimeMs),
+                            style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"),
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            text = "Last 24 hours",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(14.dp))
+
+            // Activity
+            Text(
+                text = "Activity",
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+                color = accent
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            val launches = detailStats?.launchCount24h ?: 0
+            val avg7dMs = if (points.isNotEmpty()) {
+                val activeDays = points.count { it.foregroundMs > 0L }.coerceAtLeast(1)
+                points.sumOf { it.foregroundMs } / activeDays
+            } else entry.foregroundTimeMs
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Surface(
+                    modifier = Modifier.weight(1f),
+                    shape = RoundedCornerShape(14.dp),
+                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
+                ) {
+                    Column(modifier = Modifier.padding(12.dp)) {
+                        Text("Opens (24h)", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Spacer(modifier = Modifier.height(2.dp))
+                        Text(
+                            text = if (detailStats != null) "$launches opens" else "—",
+                            style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"),
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            text = "From usage events",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+                Surface(
+                    modifier = Modifier.weight(1f),
+                    shape = RoundedCornerShape(14.dp),
+                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
+                ) {
+                    Column(modifier = Modifier.padding(12.dp)) {
+                        Text("Daily avg", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Spacer(modifier = Modifier.height(2.dp))
+                        Text(
+                            text = DeviceFormatters.formatDuration(avg7dMs),
+                            style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"),
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            text = "Over active days",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(18.dp))
+
+            // Action pills: Open | Details
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Button(
+                    onClick = {
+                        launchApp()
+                        onDismiss()
+                    },
+                    shape = RoundedCornerShape(14.dp)
+                ) {
+                    Text("Open")
+                }
+                OutlinedButton(
+                    onClick = { openAppSettings() },
+                    shape = RoundedCornerShape(14.dp)
+                ) {
+                    Text("Details")
+                }
+            }
+        }
     }
 }
 

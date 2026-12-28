@@ -1,11 +1,27 @@
 package id.devspec.app.data.datasource
 
 import android.app.AppOpsManager
+import android.app.usage.UsageEvents
 import android.app.usage.UsageStatsManager
 import android.content.Context
 import android.os.Build
 import android.os.Process
 import id.devspec.app.data.model.AppUsageEntry
+import java.text.SimpleDateFormat
+import java.util.Calendar
+import java.util.Date
+import java.util.Locale
+
+data class AppDailyUsagePoint(
+    val dayInitial: String,
+    val isToday: Boolean,
+    val foregroundMs: Long
+)
+
+data class AppBatteryDetailStats(
+    val dailyPoints: List<AppDailyUsagePoint>,
+    val launchCount24h: Int
+)
 
 class UsageStatsDataSource(private val context: Context) {
 
@@ -57,5 +73,76 @@ class UsageStatsDataSource(private val context: Context) {
                 .sortedByDescending { it.foregroundTimeMs }
                 .take(limit)
         }.getOrDefault(emptyList())
+    }
+
+    /**
+     * Queries trailing 7-day foreground screen time buckets and 24h launch count
+     * for a specific package to power the per-app Battery Monitor detail sheet.
+     */
+    fun readAppDetail7Days(packageName: String): AppBatteryDetailStats {
+        val now = System.currentTimeMillis()
+        val keyFmt = SimpleDateFormat("yyyy-MM-dd", Locale.US)
+        val initialFmt = SimpleDateFormat("EEEEE", Locale.US)
+        val todayKey = keyFmt.format(Date(now))
+
+        val emptyPoints = buildList {
+            val cal = Calendar.getInstance().apply { timeInMillis = now }
+            cal.add(Calendar.DAY_OF_YEAR, -6)
+            repeat(7) {
+                val key = keyFmt.format(cal.time)
+                add(AppDailyUsagePoint(initialFmt.format(cal.time).uppercase(Locale.US), key == todayKey, 0L))
+                cal.add(Calendar.DAY_OF_YEAR, 1)
+            }
+        }
+        if (!hasUsageAccess()) return AppBatteryDetailStats(emptyPoints, 0)
+
+        return runCatching {
+            val usm = context.getSystemService(Context.USAGE_STATS_SERVICE) as UsageStatsManager
+            val cal = Calendar.getInstance().apply {
+                timeInMillis = now
+                set(Calendar.HOUR_OF_DAY, 0)
+                set(Calendar.MINUTE, 0)
+                set(Calendar.SECOND, 0)
+                set(Calendar.MILLISECOND, 0)
+                add(Calendar.DAY_OF_YEAR, -6)
+            }
+            val start7d = cal.timeInMillis
+            val stats7d = usm.queryUsageStats(UsageStatsManager.INTERVAL_DAILY, start7d, now).orEmpty()
+                .filter { it.packageName == packageName }
+
+            val byDay = mutableMapOf<String, Long>()
+            for (s in stats7d) {
+                val dayKey = keyFmt.format(Date(s.firstTimeStamp))
+                byDay[dayKey] = (byDay[dayKey] ?: 0L) + s.totalTimeInForeground
+            }
+
+            val points = buildList {
+                val iter = Calendar.getInstance().apply { timeInMillis = start7d }
+                repeat(7) {
+                    val key = keyFmt.format(iter.time)
+                    val initial = initialFmt.format(iter.time).uppercase(Locale.US)
+                    add(AppDailyUsagePoint(initial, key == todayKey, byDay[key] ?: 0L))
+                    iter.add(Calendar.DAY_OF_YEAR, 1)
+                }
+            }
+
+            var launches = 0
+            val events = usm.queryEvents(now - 24L * 60L * 60L * 1000L, now)
+            val event = UsageEvents.Event()
+            while (events.hasNextEvent()) {
+                events.getNextEvent(event)
+                if (event.packageName == packageName) {
+                    val isResume = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                        event.eventType == UsageEvents.Event.ACTIVITY_RESUMED
+                    } else {
+                        @Suppress("DEPRECATION")
+                        event.eventType == UsageEvents.Event.MOVE_TO_FOREGROUND
+                    }
+                    if (isResume) launches++
+                }
+            }
+
+            AppBatteryDetailStats(points, launches)
+        }.getOrDefault(AppBatteryDetailStats(emptyPoints, 0))
     }
 }
