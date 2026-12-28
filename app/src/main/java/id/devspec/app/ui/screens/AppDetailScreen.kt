@@ -6,6 +6,7 @@ import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
 import android.widget.Toast
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -104,6 +105,10 @@ fun AppDetailScreen(
 ) {
     val context = LocalContext.current
     var subView by remember { mutableStateOf(AppDetailSubView.OVERVIEW) }
+
+    BackHandler(enabled = subView != AppDetailSubView.OVERVIEW) {
+        subView = AppDetailSubView.OVERVIEW
+    }
 
     val detail by produceState<AppDetailInfo?>(initialValue = null, key1 = packageName) {
         value = withContext(Dispatchers.IO) {
