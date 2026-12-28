@@ -185,6 +185,13 @@ private fun SensorsListView(
         }
     }
 
+    val interactiveSensors = remember(filtered) {
+        filtered.filter { sensorHasDetailScreen(it) }
+    }
+    val infoOnlySensors = remember(filtered) {
+        filtered.filterNot { sensorHasDetailScreen(it) }
+    }
+
     val tempStatus = when {
         batteryTempC == null -> "Reading…"
         batteryTempC >= 42f -> "Hot"
@@ -230,11 +237,27 @@ private fun SensorsListView(
             }
         }
 
-        // Pinned Temperatures card
+        // Compact overview strip (Total / Live / Info-only)
+        if (searchQuery.isBlank() && filter == SensorFilter.ALL && sensors.isNotEmpty()) {
+            item {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    SensorSummaryPill(label = "Total", value = "${sensors.size + 1}", modifier = Modifier.weight(1f))
+                    SensorSummaryPill(label = "Live", value = "${interactiveSensors.size + 1}", modifier = Modifier.weight(1f))
+                    SensorSummaryPill(label = "Info only", value = "${infoOnlySensors.size}", modifier = Modifier.weight(1f))
+                }
+            }
+        }
+
+        // Pinned Temperatures card (always interactive)
         if ((filter == SensorFilter.ALL || filter == SensorFilter.ENVIRONMENT) &&
             (searchQuery.isBlank() || "temperatures thermal battery".contains(searchQuery, ignoreCase = true))
         ) {
             item {
+                SectionHeader(title = "Live sensors", trailing = "${interactiveSensors.size + 1}")
+                Spacer(modifier = Modifier.height(4.dp))
                 SensorListCard(
                     icon = Icons.Rounded.DeviceThermostat,
                     title = "Temperatures",
@@ -244,13 +267,13 @@ private fun SensorsListView(
                     onClick = onOpenTemperatures
                 )
             }
+        } else if (interactiveSensors.isNotEmpty()) {
+            item {
+                SectionHeader(title = "Live sensors", trailing = "${interactiveSensors.size}")
+            }
         }
 
-        item {
-            SectionHeader(title = "Hardware sensors", trailing = "${filtered.size}")
-        }
-
-        items(filtered, key = { "${it.type}_${it.name}_${it.vendor}" }) { sensor ->
+        items(interactiveSensors, key = { "live_${it.type}_${it.name}_${it.vendor}" }) { sensor ->
             SensorListCard(
                 icon = sensorIconFor(sensor.type),
                 title = sensor.typeName,
@@ -259,6 +282,17 @@ private fun SensorsListView(
                 accentColor = MaterialTheme.colorScheme.primary,
                 onClick = { onOpenSensor(sensor) }
             )
+        }
+
+        // Non-clickable inline spec cards for passive / OEM / wake-up duplicate sensors
+        if (infoOnlySensors.isNotEmpty()) {
+            item {
+                SectionHeader(title = "Other sensors", trailing = "${infoOnlySensors.size} · Info only")
+            }
+
+            items(infoOnlySensors, key = { "info_${it.type}_${it.name}_${it.vendor}_${it.isWakeUp}" }) { sensor ->
+                InlineSensorSpecCard(sensor = sensor)
+            }
         }
 
         if (filtered.isEmpty()) {
@@ -279,6 +313,201 @@ private fun SensorsListView(
         }
 
         item { Spacer(modifier = Modifier.height(8.dp)) }
+    }
+}
+
+@Composable
+private fun SensorSummaryPill(
+    label: String,
+    value: String,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        modifier = modifier,
+        shape = RoundedCornerShape(14.dp),
+        color = MaterialTheme.colorScheme.surface,
+        tonalElevation = 1.dp
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Text(
+                text = value,
+                style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"),
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.primary,
+                maxLines = 1
+            )
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1
+            )
+        }
+    }
+}
+
+@Composable
+private fun InlineSensorSpecCard(sensor: SensorItem) {
+    val accent = MaterialTheme.colorScheme.primary
+    val unit = sensorUnitFor(sensor.type)
+
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(18.dp),
+        color = MaterialTheme.colorScheme.surface,
+        tonalElevation = 1.dp
+    ) {
+        Column(modifier = Modifier.padding(14.dp)) {
+            // Header: Icon badge + Name + Vendor + Wakeup pill
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(36.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = sensorIconFor(sensor.type),
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+                Spacer(modifier = Modifier.width(12.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = sensor.name.ifBlank { sensor.typeName },
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = accent,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = "${sensor.vendor} · ${sensor.typeName}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                Spacer(modifier = Modifier.width(8.dp))
+                StateTag(
+                    text = if (sensor.isWakeUp) "Wakeup" else "Passive",
+                    containerColor = if (sensor.isWakeUp) {
+                        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f)
+                    } else {
+                        MaterialTheme.colorScheme.surfaceVariant
+                    },
+                    contentColor = if (sensor.isWakeUp) {
+                        MaterialTheme.colorScheme.onPrimaryContainer
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    }
+                )
+            }
+
+            Spacer(modifier = Modifier.height(12.dp))
+
+            // 3-up compact spec chips (Resolution, Max Range, Power)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                InlineSpecChip(
+                    label = "Resolution",
+                    value = formatSensorFloat(sensor.resolution, unit),
+                    modifier = Modifier.weight(1f)
+                )
+                InlineSpecChip(
+                    label = "Max range",
+                    value = formatSensorFloat(sensor.maxRange, unit),
+                    modifier = Modifier.weight(1f)
+                )
+                InlineSpecChip(
+                    label = "Power",
+                    value = String.format(Locale.US, "%.3f mA", sensor.powerMa).replace(".000 ", " "),
+                    modifier = Modifier.weight(1f)
+                )
+            }
+
+            Spacer(modifier = Modifier.height(8.dp))
+
+            // Compact reporting mode footer
+            Text(
+                text = buildString {
+                    append(sensor.reportingMode)
+                    if (sensor.minDelayUs > 0) {
+                        append(String.format(Locale.US, " · %.0f Hz max", 1_000_000f / sensor.minDelayUs))
+                    }
+                },
+                style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.85f),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}
+
+@Composable
+private fun InlineSpecChip(
+    label: String,
+    value: String,
+    modifier: Modifier = Modifier
+) {
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(10.dp))
+            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f))
+            .padding(horizontal = 8.dp, vertical = 7.dp)
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1
+        )
+        Text(
+            text = value,
+            style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onSurface,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+    }
+}
+
+@Suppress("DEPRECATION")
+private fun sensorHasDetailScreen(sensor: SensorItem): Boolean {
+    // Keep interactive detail pages strictly for primary live sensors (matching user's reference)
+    return when (sensor.type) {
+        Sensor.TYPE_ACCELEROMETER,
+        Sensor.TYPE_MAGNETIC_FIELD,
+        Sensor.TYPE_ORIENTATION,
+        Sensor.TYPE_GYROSCOPE,
+        Sensor.TYPE_LIGHT,
+        Sensor.TYPE_GRAVITY,
+        Sensor.TYPE_LINEAR_ACCELERATION,
+        Sensor.TYPE_ROTATION_VECTOR,
+        Sensor.TYPE_GAME_ROTATION_VECTOR,
+        Sensor.TYPE_STEP_COUNTER,
+        Sensor.TYPE_PROXIMITY,
+        Sensor.TYPE_PRESSURE,
+        Sensor.TYPE_RELATIVE_HUMIDITY,
+        Sensor.TYPE_AMBIENT_TEMPERATURE,
+        27 -> true
+        // Only the primary non-wakeup Step Detector gets a detail screen
+        Sensor.TYPE_STEP_DETECTOR -> !sensor.isWakeUp
+        else -> false
     }
 }
 
