@@ -82,7 +82,9 @@ import id.devspec.app.data.model.ThermalSnapshot
 import id.devspec.app.data.model.TimelinePoint
 import id.devspec.app.data.util.BenchmarkRankings
 import id.devspec.app.data.util.BrandInfo
+import id.devspec.app.data.util.DeviceBrandStyle
 import id.devspec.app.data.util.DeviceNameResolver
+import id.devspec.app.ui.components.BrandLogoBadge
 import id.devspec.app.ui.components.DataRow
 import id.devspec.app.ui.components.SectionHeader
 import id.devspec.app.ui.components.StateTag
@@ -215,10 +217,7 @@ fun BenchmarksScreen(viewModel: DeviceViewModel) {
                     item(key = "result_hero") {
                         ResultCockpitHeroCard(
                             result = r,
-                            badgeText = brandStyle.badgeText,
-                            badgeBg = Color(brandStyle.badgeBgColor),
-                            badgeFg = Color(brandStyle.badgeTextColor),
-                            deviceTitle = brandStyle.displayTitle,
+                            brandStyle = brandStyle,
                             socName = socName,
                             onRunAgain = { viewModel.startSuiteBenchmark(context, selectedMode) },
                             onShare = {
@@ -280,10 +279,7 @@ fun BenchmarksScreen(viewModel: DeviceViewModel) {
                 else -> {
                     item(key = "idle_hero") {
                         IdleLaunchHeroCard(
-                            badgeText = brandStyle.badgeText,
-                            badgeBg = Color(brandStyle.badgeBgColor),
-                            badgeFg = Color(brandStyle.badgeTextColor),
-                            deviceTitle = brandStyle.displayTitle,
+                            brandStyle = brandStyle,
                             socName = socName,
                             selectedMode = selectedMode,
                             onSelectMode = { selectedMode = it },
@@ -314,10 +310,7 @@ fun BenchmarksScreen(viewModel: DeviceViewModel) {
 
 @Composable
 private fun IdleLaunchHeroCard(
-    badgeText: String,
-    badgeBg: Color,
-    badgeFg: Color,
-    deviceTitle: String,
+    brandStyle: DeviceBrandStyle,
     socName: String,
     selectedMode: BenchmarkMode,
     onSelectMode: (BenchmarkMode) -> Unit,
@@ -332,24 +325,16 @@ private fun IdleLaunchHeroCard(
     ) {
         Column(modifier = Modifier.padding(20.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(badgeBg)
-                        .border(0.75.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(10.dp))
-                        .padding(horizontal = 10.dp, vertical = 6.dp)
-                ) {
-                    Text(
-                        text = badgeText,
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.ExtraBold,
-                        color = badgeFg
-                    )
-                }
+                BrandLogoBadge(
+                    style = brandStyle,
+                    height = 38.dp,
+                    minWidth = 58.dp,
+                    cornerRadius = 10.dp
+                )
                 Spacer(modifier = Modifier.width(12.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = deviceTitle,
+                        text = brandStyle.displayTitle,
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.SemiBold,
                         color = MaterialTheme.colorScheme.onSurface,
@@ -1016,10 +1001,7 @@ private fun ThermalTelemetryCard(thermal: ThermalSnapshot) {
 @Composable
 private fun ResultCockpitHeroCard(
     result: SuiteRunResult,
-    badgeText: String,
-    badgeBg: Color,
-    badgeFg: Color,
-    deviceTitle: String,
+    brandStyle: DeviceBrandStyle,
     socName: String,
     onRunAgain: () -> Unit,
     onShare: () -> Unit
@@ -1036,24 +1018,16 @@ private fun ResultCockpitHeroCard(
     ) {
         Column(modifier = Modifier.padding(20.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(9.dp))
-                        .background(badgeBg)
-                        .border(0.75.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(9.dp))
-                        .padding(horizontal = 10.dp, vertical = 5.dp)
-                ) {
-                    Text(
-                        text = badgeText,
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.ExtraBold,
-                        color = badgeFg
-                    )
-                }
+                BrandLogoBadge(
+                    style = brandStyle,
+                    height = 36.dp,
+                    minWidth = 56.dp,
+                    cornerRadius = 9.dp
+                )
                 Spacer(modifier = Modifier.width(10.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = deviceTitle,
+                        text = brandStyle.displayTitle,
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.SemiBold,
                         color = MaterialTheme.colorScheme.onSurface,

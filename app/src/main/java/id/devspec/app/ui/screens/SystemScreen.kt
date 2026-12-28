@@ -55,8 +55,11 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import id.devspec.app.data.model.DrmSchemeInfo
 import id.devspec.app.data.model.SystemInfo
 import id.devspec.app.data.util.BrandInfo
+import id.devspec.app.data.util.DeviceBrandStyle
 import id.devspec.app.data.util.DeviceFormatters
 import id.devspec.app.data.util.DeviceNameResolver
+import id.devspec.app.ui.components.AndroidVersionLogoBadge
+import id.devspec.app.ui.components.BrandLogoBadge
 import id.devspec.app.ui.components.DataRow
 import id.devspec.app.ui.components.SectionHeader
 import id.devspec.app.ui.components.StateTag
@@ -98,10 +101,7 @@ fun SystemScreen(viewModel: DeviceViewModel) {
             SectionHeader(title = "Device")
             DeviceIdentityCard(
                 sys = sys,
-                badgeText = brandStyle.badgeText,
-                badgeBg = Color(brandStyle.badgeBgColor),
-                badgeFg = Color(brandStyle.badgeTextColor),
-                displayTitle = brandStyle.displayTitle
+                brandStyle = brandStyle
             )
         }
 
@@ -156,10 +156,7 @@ fun SystemScreen(viewModel: DeviceViewModel) {
 @Composable
 private fun DeviceIdentityCard(
     sys: SystemInfo,
-    badgeText: String,
-    badgeBg: Color,
-    badgeFg: Color,
-    displayTitle: String
+    brandStyle: DeviceBrandStyle
 ) {
     Surface(
         modifier = Modifier.fillMaxWidth(),
@@ -172,31 +169,16 @@ private fun DeviceIdentityCard(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Box(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(badgeBg)
-                        .border(
-                            width = 0.75.dp,
-                            color = MaterialTheme.colorScheme.outlineVariant,
-                            shape = RoundedCornerShape(10.dp)
-                        )
-                        .padding(horizontal = 12.dp, vertical = 7.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = badgeText,
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.ExtraBold,
-                        color = badgeFg,
-                        letterSpacing = 0.4.sp,
-                        maxLines = 1
-                    )
-                }
+                BrandLogoBadge(
+                    style = brandStyle,
+                    height = 42.dp,
+                    minWidth = 64.dp,
+                    cornerRadius = 10.dp
+                )
                 Spacer(modifier = Modifier.width(12.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = displayTitle,
+                        text = brandStyle.displayTitle,
                         style = MaterialTheme.typography.titleLarge,
                         fontWeight = FontWeight.SemiBold,
                         color = MaterialTheme.colorScheme.onSurface,
@@ -259,9 +241,9 @@ private fun OperatingSystemCard(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                AndroidSealBadge(
-                    releaseNumber = sys.androidVersion,
-                    modifier = Modifier.size(72.dp)
+                AndroidVersionLogoBadge(
+                    sdkInt = sys.sdkInt,
+                    size = 72.dp
                 )
                 Spacer(modifier = Modifier.width(16.dp))
                 Column(modifier = Modifier.weight(1f)) {

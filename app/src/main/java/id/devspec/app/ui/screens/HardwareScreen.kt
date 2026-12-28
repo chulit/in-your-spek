@@ -62,6 +62,7 @@ import id.devspec.app.data.model.FeatureFlag
 import id.devspec.app.data.util.BrandInfo
 import id.devspec.app.data.util.DeviceFormatters
 import id.devspec.app.data.util.SocDatabase
+import id.devspec.app.ui.components.BrandLogoBadge
 import id.devspec.app.ui.components.DataRow
 import id.devspec.app.ui.components.SectionHeader
 import id.devspec.app.ui.components.TonalGroup
@@ -146,11 +147,12 @@ fun HardwareScreen(viewModel: DeviceViewModel) {
                             .padding(vertical = 12.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        VendorMark(
-                            text = socVendorBadge.badgeText,
-                            background = Color(socVendorBadge.badgeBgColor),
-                            foreground = Color(socVendorBadge.badgeTextColor),
-                            italic = socVendorBadge.badgeText == "MEDIATEK"
+                        BrandLogoBadge(
+                            style = socVendorBadge,
+                            height = 42.dp,
+                            minWidth = 64.dp,
+                            cornerRadius = 10.dp,
+                            italicFallback = socVendorBadge.badgeText == "MEDIATEK"
                         )
                         Spacer(modifier = Modifier.width(14.dp))
                         Column(modifier = Modifier.weight(1f)) {
@@ -242,10 +244,11 @@ fun HardwareScreen(viewModel: DeviceViewModel) {
                             .padding(vertical = 12.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        VendorMark(
-                            text = gpuVendorBadge.badgeText,
-                            background = Color(gpuVendorBadge.badgeBgColor),
-                            foreground = Color(gpuVendorBadge.badgeTextColor)
+                        BrandLogoBadge(
+                            style = gpuVendorBadge,
+                            height = 42.dp,
+                            minWidth = 64.dp,
+                            cornerRadius = 10.dp
                         )
                         Spacer(modifier = Modifier.width(14.dp))
                         Column(modifier = Modifier.weight(1f)) {

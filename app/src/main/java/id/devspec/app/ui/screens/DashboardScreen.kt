@@ -73,6 +73,8 @@ import id.devspec.app.data.util.DeviceFormatters
 import id.devspec.app.data.util.DeviceNameResolver
 import id.devspec.app.data.util.DeviceReportBuilder
 import id.devspec.app.data.util.SocDatabase
+import id.devspec.app.ui.components.AndroidVersionLogoBadge
+import id.devspec.app.ui.components.BrandLogoBadge
 import id.devspec.app.ui.components.DataRow
 import id.devspec.app.ui.components.StateTag
 import id.devspec.app.ui.viewmodel.DeviceViewModel
@@ -193,28 +195,12 @@ fun DashboardScreen(viewModel: DeviceViewModel) {
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .widthIn(min = 64.dp)
-                                .height(48.dp)
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(Color(brandStyle.badgeBgColor))
-                                .border(
-                                    width = 0.75.dp,
-                                    color = MaterialTheme.colorScheme.outlineVariant,
-                                    shape = RoundedCornerShape(12.dp)
-                                )
-                                .padding(horizontal = 12.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                text = brandStyle.badgeText,
-                                color = Color(brandStyle.badgeTextColor),
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.Bold,
-                                maxLines = 1
-                            )
-                        }
+                        BrandLogoBadge(
+                            style = brandStyle,
+                            height = 48.dp,
+                            minWidth = 68.dp,
+                            cornerRadius = 12.dp
+                        )
                         Spacer(modifier = Modifier.width(16.dp))
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
@@ -1230,71 +1216,10 @@ private fun DashboardOsDetailDialog(
                     .padding(horizontal = 20.dp, vertical = 20.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                // Scalloped Android Seal Logo
-                Box(
-                    modifier = Modifier.size(84.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Canvas(modifier = Modifier.fillMaxSize()) {
-                        val cx = size.width / 2f
-                        val cy = size.height / 2f
-                        val outerR = size.minDimension * 0.48f
-                        val innerR = outerR * 0.87f
-                        val steps = 28
-                        val path = Path()
-                        for (i in 0 until steps) {
-                            val angle = (2.0 * kotlin.math.PI * i / steps) - (kotlin.math.PI / 2.0)
-                            val r = if (i % 2 == 0) outerR else innerR
-                            val x = cx + (r * kotlin.math.cos(angle)).toFloat()
-                            val y = cy + (r * kotlin.math.sin(angle)).toFloat()
-                            if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
-                        }
-                        path.close()
-                        drawPath(path = path, color = primaryContainer.copy(alpha = 0.72f))
-                        drawPath(
-                            path = path,
-                            color = accent.copy(alpha = 0.55f),
-                            style = Stroke(width = 1.6.dp.toPx())
-                        )
-
-                        // Android robot head silhouette
-                        val coreR = outerR * 0.66f
-                        val headW = coreR * 1.15f
-                        val headH = coreR * 0.86f
-                        val headLeft = cx - headW / 2f
-                        val headTop = cy - coreR * 0.56f
-                        drawLine(
-                            color = accent,
-                            start = Offset(cx - headW * 0.24f, headTop + headH * 0.14f),
-                            end = Offset(cx - headW * 0.40f, headTop - headH * 0.16f),
-                            strokeWidth = 2.dp.toPx(),
-                            cap = StrokeCap.Round
-                        )
-                        drawLine(
-                            color = accent,
-                            start = Offset(cx + headW * 0.24f, headTop + headH * 0.14f),
-                            end = Offset(cx + headW * 0.40f, headTop - headH * 0.16f),
-                            strokeWidth = 2.dp.toPx(),
-                            cap = StrokeCap.Round
-                        )
-                        drawArc(
-                            color = accent,
-                            startAngle = 180f,
-                            sweepAngle = 180f,
-                            useCenter = true,
-                            topLeft = Offset(headLeft, headTop),
-                            size = androidx.compose.ui.geometry.Size(headW, headH)
-                        )
-                    }
-                    Text(
-                        text = androidVer,
-                        style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"),
-                        fontWeight = FontWeight.Bold,
-                        color = onPrimaryContainer,
-                        modifier = Modifier.padding(top = 20.dp),
-                        maxLines = 1
-                    )
-                }
+                AndroidVersionLogoBadge(
+                    sdkInt = sdkInt,
+                    size = 84.dp
+                )
 
                 Spacer(modifier = Modifier.height(10.dp))
                 Text(
