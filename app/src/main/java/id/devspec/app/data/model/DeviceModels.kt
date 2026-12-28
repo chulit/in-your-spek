@@ -120,6 +120,16 @@ data class BatteryInfo(
     val capacityEstimateMah: Int?
 )
 
+data class SimCardInfo(
+    val slotIndex: Int,
+    val state: String,
+    val carrier: String,
+    val operatorCode: String,
+    val countryIso: String,
+    val isRoaming: Boolean,
+    val networkType: String
+)
+
 data class NetworkInfo(
     val isConnected: Boolean,
     val transportType: String,
@@ -132,7 +142,42 @@ data class NetworkInfo(
     val operatorName: String?,
     val countryIso: String?,
     val isRoaming: Boolean,
-    val isMetered: Boolean
+    val isMetered: Boolean,
+    // Wi-Fi extended
+    val wifiConnected: Boolean = false,
+    val wifiBssid: String? = null,
+    val wifiChannel: Int? = null,
+    val wifiStandard: String? = null,
+    val wifiSignalPercent: Int? = null,
+    val wifiDhcpServer: String? = null,
+    val wifiGateway: String? = null,
+    val wifiSubnetMask: String? = null,
+    val wifiDnsList: List<String> = emptyList(),
+    val wifiIpv4: String? = null,
+    val wifiIpv6: String? = null,
+    val wifiSupportedStandards: String? = null,
+    val wifiDirectSupported: Boolean = false,
+    val wifiAwareSupported: Boolean = false,
+    val wifiPasspointSupported: Boolean = false,
+    val wifi5GhzSupported: Boolean = false,
+    val wifi6GhzSupported: Boolean = false,
+    // Mobile extended
+    val isDualSim: Boolean = false,
+    val phoneType: String = "Unknown",
+    val esimSupported: Boolean = false,
+    val mobileConnected: Boolean = false,
+    val mobileLinkSpeedMbps: Float? = null,
+    val mobileInterface: String? = null,
+    val mobileDnsList: List<String> = emptyList(),
+    val mobileSubnetMask: String? = null,
+    val mobileIpv4: String? = null,
+    val mobileIpv6: String? = null,
+    val mobileSignalDbm: Int? = null,
+    val mobileSignalAsu: Int? = null,
+    val defaultDataSim: String? = null,
+    val defaultVoiceSim: String? = null,
+    val defaultSmsSim: String? = null,
+    val simCards: List<SimCardInfo> = emptyList()
 )
 
 data class CameraDeviceInfo(
