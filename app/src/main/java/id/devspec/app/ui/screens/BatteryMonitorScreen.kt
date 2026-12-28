@@ -219,6 +219,7 @@ fun BatteryMonitorScreen(viewModel: DeviceViewModel) {
                 info = info,
                 usage = appUsage,
                 hasUsageAccess = hasUsageAccess,
+                lastChargeEndMs = summary?.lastChargeSession?.endTimeMs,
                 onRefresh = {
                     hasUsageAccess = UsageStatsDataSource(context).hasUsageAccess()
                     viewModel.refreshToolsData()
@@ -242,9 +243,29 @@ private fun MonitorOverviewTab(
     onFixOptimization: () -> Unit
 ) {
     val accent = MaterialTheme.colorScheme.primary
-    val drainRate = summary?.drainPerHourPercent
-    val onDrain = summary?.screenOnDrainPerHr
-    val offDrain = summary?.screenOffDrainPerHr
+    var bannerDismissed by remember { mutableStateOf(false) }
+    var sinceLastChargeOnly by remember { mutableStateOf(false) }
+
+    val allSamples = summary?.samples.orEmpty()
+    val lastChargeEndMs = summary?.lastChargeSession?.endTimeMs
+    val scopedSamples = remember(allSamples, sinceLastChargeOnly, lastChargeEndMs) {
+        if (sinceLastChargeOnly && lastChargeEndMs != null) {
+            allSamples.filter { it.timestampMs >= lastChargeEndMs }
+        } else {
+            allSamples
+        }
+    }
+    val scopedSummary = remember(scopedSamples, sinceLastChargeOnly) {
+        if (sinceLastChargeOnly && scopedSamples.size >= 2) {
+            id.devspec.app.data.datasource.BatteryHistoryDb.computeSummary(scopedSamples)
+        } else {
+            summary
+        }
+    }
+
+    val drainRate = scopedSummary?.drainPerHourPercent
+    val onDrain = scopedSummary?.screenOnDrainPerHr
+    val offDrain = scopedSummary?.screenOffDrainPerHr
     val designMah = info.capacityEstimateMah ?: 4500
 
     val etaLabel = if (drainRate != null && drainRate > 0.2f && !info.status.equals("Charging", true)) {
@@ -260,12 +281,15 @@ private fun MonitorOverviewTab(
 
     var rangeIdx by remember { mutableIntStateOf(0) }
     val ranges = listOf("24 hours", "7 days", "30 days")
-    val samples = summary?.samples.orEmpty()
-    val sotMs = summary?.estimatedScreenOnMs ?: 0L
-    val offMs = summary?.estimatedScreenOffMs ?: 0L
+    val samples = allSamples
+    val sotMs = scopedSummary?.estimatedScreenOnMs ?: 0L
+    val offMs = scopedSummary?.estimatedScreenOffMs ?: 0L
     val totalTracked = (sotMs + offMs).coerceAtLeast(1L)
-    val onTemp = summary?.screenOnAvgTempC ?: info.temperatureC
-    val offTemp = summary?.screenOffAvgTempC ?: info.temperatureC
+    val onTemp = scopedSummary?.screenOnAvgTempC ?: info.temperatureC
+    val offTemp = scopedSummary?.screenOffAvgTempC ?: info.temperatureC
+    val pluggedInMs = scopedSummary?.totalPluggedInMs ?: 0L
+    val heldAwakeMs = (uptimeMs - sotMs).coerceAtLeast(0L)
+    val dailyStats = summary?.dailyChargingStats.orEmpty()
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -339,8 +363,8 @@ private fun MonitorOverviewTab(
             }
         }
 
-        // Background monitoring status / Fix this banner
-        if (!monitorRunning || !optIgnored) {
+        // Background monitoring status / Fix this banner with Dismiss
+        if ((!monitorRunning || !optIgnored) && !bannerDismissed) {
             item {
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
@@ -348,50 +372,63 @@ private fun MonitorOverviewTab(
                     color = MaterialTheme.colorScheme.surface,
                     tonalElevation = 1.dp
                 ) {
-                    Row(
+                    Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 14.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                            .padding(horizontal = 16.dp, vertical = 14.dp)
                     ) {
-                        Icon(
-                            Icons.Rounded.WarningAmber,
-                            contentDescription = null,
-                            tint = Color(0xFFF59E0B),
-                            modifier = Modifier.size(22.dp)
-                        )
-                        Spacer(modifier = Modifier.width(12.dp))
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = if (!monitorRunning) "Background monitoring is off" else "Battery optimization active",
-                                style = MaterialTheme.typography.labelLarge,
-                                fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.onSurface
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(
+                                Icons.Rounded.WarningAmber,
+                                contentDescription = null,
+                                tint = Color(0xFFF59E0B),
+                                modifier = Modifier.size(22.dp)
                             )
-                            Text(
-                                text = if (!monitorRunning) {
-                                    "Turn on to record drain, charge curves & alarms automatically."
-                                } else {
-                                    "Allow unrestricted background use so logging never pauses."
-                                },
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
+                            Spacer(modifier = Modifier.width(12.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = if (!monitorRunning) "Monitoring was off" else "Battery optimization active",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Text(
+                                    text = if (!monitorRunning) {
+                                        "Turn on to record drain, charge curves & alarms automatically."
+                                    } else {
+                                        "Allow unrestricted background use so logging never pauses."
+                                    },
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
                         }
-                        Spacer(modifier = Modifier.width(10.dp))
-                        OutlinedButton(
-                            onClick = { if (!monitorRunning) onStartMonitor() else onFixOptimization() },
-                            shape = RoundedCornerShape(12.dp),
-                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                        Spacer(modifier = Modifier.height(10.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.End,
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text(if (!monitorRunning) "Start" else "Fix this")
+                            androidx.compose.material3.TextButton(
+                                onClick = { bannerDismissed = true }
+                            ) {
+                                Text("Dismiss")
+                            }
+                            Spacer(modifier = Modifier.width(8.dp))
+                            OutlinedButton(
+                                onClick = { if (!monitorRunning) onStartMonitor() else onFixOptimization() },
+                                shape = RoundedCornerShape(12.dp),
+                                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp)
+                            ) {
+                                Text(if (!monitorRunning) "Start" else "Fix this")
+                            }
                         }
                     }
                 }
             }
         }
 
-        // Stats while on battery
+        // Stats while on battery with Continuous / Since last charge selector
         item {
             Surface(
                 modifier = Modifier.fillMaxWidth(),
@@ -411,13 +448,21 @@ private fun MonitorOverviewTab(
                             fontWeight = FontWeight.SemiBold,
                             color = accent
                         )
-                        StateTag(
-                            text = if (monitorRunning) "Live" else "Paused",
-                            containerColor = if (monitorRunning) MaterialTheme.colorScheme.primaryContainer
-                            else MaterialTheme.colorScheme.surfaceVariant,
-                            contentColor = if (monitorRunning) MaterialTheme.colorScheme.onPrimaryContainer
-                            else MaterialTheme.colorScheme.onSurfaceVariant
-                        )
+                        Surface(
+                            shape = RoundedCornerShape(999.dp),
+                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f),
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(999.dp))
+                                .clickable { sinceLastChargeOnly = !sinceLastChargeOnly }
+                        ) {
+                            Text(
+                                text = if (sinceLastChargeOnly) "Since charge ▾" else "Continuous ▾",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Medium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                            )
+                        }
                     }
                     Spacer(modifier = Modifier.height(6.dp))
                     Text(
@@ -471,7 +516,7 @@ private fun MonitorOverviewTab(
                             }
                             Spacer(modifier = Modifier.height(8.dp))
                             MonitorStatRow("Time", if (sotMs > 0) DeviceFormatters.formatDuration(sotMs) else DeviceFormatters.formatDuration(uptimeMs))
-                            val onDrop = summary?.screenOnPercentDrop ?: 0
+                            val onDrop = scopedSummary?.screenOnPercentDrop ?: 0
                             MonitorStatRow(
                                 "Usage",
                                 if (onDrop > 0) "$onDrop% · ${(onDrop / 100f * designMah).roundToInt()} mAh"
@@ -483,7 +528,7 @@ private fun MonitorOverviewTab(
 
                     Spacer(modifier = Modifier.height(8.dp))
 
-                    // Screen off card
+                    // Screen off card (with Held awake)
                     Surface(
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(14.dp),
@@ -518,7 +563,7 @@ private fun MonitorOverviewTab(
                             }
                             Spacer(modifier = Modifier.height(8.dp))
                             MonitorStatRow("Time", if (offMs > 0) DeviceFormatters.formatDuration(offMs) else DeviceFormatters.formatDuration(deepSleepMs))
-                            val offDrop = summary?.screenOffPercentDrop ?: 0
+                            val offDrop = scopedSummary?.screenOffPercentDrop ?: 0
                             MonitorStatRow(
                                 "Usage",
                                 if (offDrop > 0) "$offDrop% · ${(offDrop / 100f * designMah).roundToInt()} mAh"
@@ -526,8 +571,20 @@ private fun MonitorOverviewTab(
                             )
                             MonitorStatRow("Avg. temperature", String.format(Locale.US, "%.1f°C", offTemp))
                             MonitorStatRow("Deep sleep", DeviceFormatters.formatDuration(deepSleepMs))
+                            val awakePct = ((heldAwakeMs.toFloat() / (heldAwakeMs + deepSleepMs).coerceAtLeast(1L)) * 100f)
+                            MonitorStatRow(
+                                "Held awake",
+                                String.format(Locale.US, "%s (%.1f%%)", DeviceFormatters.formatDuration(heldAwakeMs), awakePct)
+                            )
                         }
                     }
+
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Text(
+                        text = "Time plugged in: ${if (pluggedInMs > 0L) DeviceFormatters.formatDuration(pluggedInMs) else "0m"}",
+                        style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 }
             }
         }
@@ -595,7 +652,103 @@ private fun MonitorOverviewTab(
             }
         }
 
-        // Battery level chart + timeline swimlanes
+        // Battery use 7-day bar chart card
+        item {
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(22.dp),
+                color = MaterialTheme.colorScheme.surface,
+                tonalElevation = 1.dp
+            ) {
+                Column(modifier = Modifier.padding(18.dp)) {
+                    Text(
+                        text = "Battery use",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = accent
+                    )
+                    Spacer(modifier = Modifier.height(14.dp))
+                    val drains = dailyStats.mapNotNull { it.drainPercentPerHr }
+                    val avgDrain = if (drains.isNotEmpty()) drains.average().toFloat() else (drainRate ?: 0f)
+                    val maxDrain = (drains.maxOrNull() ?: avgDrain).coerceAtLeast(5f)
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(86.dp)
+                    ) {
+                        // Dashed average line
+                        if (avgDrain > 0.1f) {
+                            val lineColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f)
+                            Canvas(modifier = Modifier.fillMaxSize().padding(bottom = 22.dp)) {
+                                val frac = (avgDrain / (maxDrain * 1.15f)).coerceIn(0.1f, 0.9f)
+                                val y = size.height * (1f - frac)
+                                drawLine(
+                                    color = lineColor,
+                                    start = Offset(0f, y),
+                                    end = Offset(size.width, y),
+                                    strokeWidth = 1.dp.toPx(),
+                                    pathEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 6f))
+                                )
+                            }
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxSize(),
+                            horizontalArrangement = Arrangement.SpaceEvenly,
+                            verticalAlignment = Alignment.Bottom
+                        ) {
+                            dailyStats.forEach { stat ->
+                                val d = stat.drainPercentPerHr ?: 0f
+                                val barH = if (d > 0.1f) {
+                                    (d / (maxDrain * 1.15f) * 52f).coerceIn(8f, 52f).dp
+                                } else 4.dp
+                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                    if (d > 0.1f) {
+                                        Text(
+                                            text = String.format(Locale.US, "%.1f", d),
+                                            style = MaterialTheme.typography.labelSmall.copy(
+                                                fontFeatureSettings = "tnum",
+                                                fontSize = 8.5.sp
+                                            ),
+                                            color = if (stat.isToday) accent else MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                        Spacer(modifier = Modifier.height(2.dp))
+                                    }
+                                    Box(
+                                        modifier = Modifier
+                                            .width(24.dp)
+                                            .height(barH)
+                                            .clip(RoundedCornerShape(4.dp))
+                                            .background(
+                                                if (d > 0.1f) accent
+                                                else MaterialTheme.colorScheme.surfaceVariant
+                                            )
+                                    )
+                                    Spacer(modifier = Modifier.height(6.dp))
+                                    Text(
+                                        text = stat.dayInitial,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = if (stat.isToday) FontWeight.Bold else FontWeight.Normal,
+                                        color = if (stat.isToday) accent else MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Text(
+                        text = if (avgDrain > 0.1f) {
+                            String.format(Locale.US, "Average on battery: %.1f%%/h", avgDrain)
+                        } else {
+                            "Average on battery: Collecting…"
+                        },
+                        style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+        }
+
+        // Battery level chart + 5-track timeline swimlanes
         item {
             Surface(
                 modifier = Modifier.fillMaxWidth(),
@@ -1098,12 +1251,16 @@ private fun ActivitySwimlaneStrip(
     accent: Color
 ) {
     val screenOffColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f)
+    val deepSleepColor = Color(0xFF10B981)
+    val heldAwakeColor = Color(0xFFFB923C)
     val chargingColor = Color(0xFFF59E0B)
     val trackColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
 
     Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
         SwimlaneRow("Screen on", samples, accent, trackColor) { it.isScreenOn && !it.isCharging }
         SwimlaneRow("Screen off", samples, screenOffColor, trackColor) { !it.isScreenOn && !it.isCharging }
+        SwimlaneRow("Deep sleep", samples, deepSleepColor, trackColor) { !it.isScreenOn && !it.isCharging && kotlin.math.abs(it.currentMa) < 180 }
+        SwimlaneRow("Held awake", samples, heldAwakeColor, trackColor) { !it.isScreenOn && !it.isCharging && kotlin.math.abs(it.currentMa) >= 180 }
         SwimlaneRow("Charging", samples, chargingColor, trackColor) { it.isCharging }
     }
 }
@@ -1155,72 +1312,115 @@ private fun ChargeCurveDualChart(
     powerColor: Color
 ) {
     val gridColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+    val labelColor = MaterialTheme.colorScheme.onSurfaceVariant
     val maxPower = (samples.maxOfOrNull { kotlin.math.abs(it.powerWatts) } ?: 10f).coerceAtLeast(5f)
+    val timeFmt = remember { SimpleDateFormat("HH:mm", Locale.getDefault()) }
 
-    Canvas(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(145.dp)
-    ) {
-        val w = size.width
-        val h = size.height
-        val step = (w / (samples.size - 1).coerceAtLeast(1))
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(145.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            // Left Y-axis: Level %
+            Column(
+                modifier = Modifier.width(34.dp).fillMaxSize(),
+                verticalArrangement = Arrangement.SpaceBetween,
+                horizontalAlignment = Alignment.End
+            ) {
+                Text("100%", style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.5.sp, fontFeatureSettings = "tnum"), color = labelColor)
+                Text("50%", style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.5.sp, fontFeatureSettings = "tnum"), color = labelColor)
+                Text("0%", style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.5.sp, fontFeatureSettings = "tnum"), color = labelColor)
+            }
+            Spacer(modifier = Modifier.width(6.dp))
+            Canvas(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxSize()
+            ) {
+                val w = size.width
+                val h = size.height
+                val step = (w / (samples.size - 1).coerceAtLeast(1))
 
-        // Subtle horizontal grid lines
-        listOf(0.25f, 0.5f, 0.75f).forEach { frac ->
-            val y = h * frac
-            drawLine(
-                color = gridColor,
-                start = Offset(0f, y),
-                end = Offset(w, y),
-                strokeWidth = 0.75.dp.toPx(),
-                pathEffect = PathEffect.dashPathEffect(floatArrayOf(6f, 6f))
-            )
-        }
+                // Subtle horizontal grid lines
+                listOf(0.25f, 0.5f, 0.75f).forEach { frac ->
+                    val y = h * frac
+                    drawLine(
+                        color = gridColor,
+                        start = Offset(0f, y),
+                        end = Offset(w, y),
+                        strokeWidth = 0.75.dp.toPx(),
+                        pathEffect = PathEffect.dashPathEffect(floatArrayOf(6f, 6f))
+                    )
+                }
 
-        // Level % area + line
-        val levelPath = Path()
-        val fillPath = Path()
-        samples.forEachIndexed { i, s ->
-            val x = i * step
-            val y = h - (s.level.coerceIn(0, 100) / 100f) * h
-            if (i == 0) {
-                levelPath.moveTo(x, y)
-                fillPath.moveTo(x, h)
-                fillPath.lineTo(x, y)
-            } else {
-                levelPath.lineTo(x, y)
-                fillPath.lineTo(x, y)
+                // Level % area + line
+                val levelPath = Path()
+                val fillPath = Path()
+                samples.forEachIndexed { i, s ->
+                    val x = i * step
+                    val y = h - (s.level.coerceIn(0, 100) / 100f) * h
+                    if (i == 0) {
+                        levelPath.moveTo(x, y)
+                        fillPath.moveTo(x, h)
+                        fillPath.lineTo(x, y)
+                    } else {
+                        levelPath.lineTo(x, y)
+                        fillPath.lineTo(x, y)
+                    }
+                }
+                fillPath.lineTo((samples.size - 1) * step, h)
+                fillPath.close()
+
+                drawPath(
+                    path = fillPath,
+                    brush = Brush.verticalGradient(
+                        colors = listOf(levelColor.copy(alpha = 0.28f), Color.Transparent)
+                    )
+                )
+                drawPath(
+                    path = levelPath,
+                    color = levelColor,
+                    style = Stroke(width = 2.2.dp.toPx(), cap = StrokeCap.Round)
+                )
+
+                // Power (W) curve overlay
+                if (samples.any { kotlin.math.abs(it.powerWatts) > 0.2f }) {
+                    val powerPath = Path()
+                    samples.forEachIndexed { i, s ->
+                        val x = i * step
+                        val y = h - (kotlin.math.abs(s.powerWatts) / (maxPower * 1.15f)).coerceIn(0f, 1f) * h
+                        if (i == 0) powerPath.moveTo(x, y) else powerPath.lineTo(x, y)
+                    }
+                    drawPath(
+                        path = powerPath,
+                        color = powerColor,
+                        style = Stroke(width = 1.8.dp.toPx(), cap = StrokeCap.Round)
+                    )
+                }
+            }
+            Spacer(modifier = Modifier.width(6.dp))
+            // Right Y-axis: Power W
+            Column(
+                modifier = Modifier.width(34.dp).fillMaxSize(),
+                verticalArrangement = Arrangement.SpaceBetween,
+                horizontalAlignment = Alignment.Start
+            ) {
+                Text(String.format(Locale.US, "%.0f W", maxPower * 1.15f), style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.5.sp, fontFeatureSettings = "tnum"), color = powerColor)
+                Text(String.format(Locale.US, "%.0f W", maxPower * 0.58f), style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.5.sp, fontFeatureSettings = "tnum"), color = powerColor.copy(alpha = 0.8f))
+                Text("0 W", style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.5.sp, fontFeatureSettings = "tnum"), color = labelColor)
             }
         }
-        fillPath.lineTo((samples.size - 1) * step, h)
-        fillPath.close()
-
-        drawPath(
-            path = fillPath,
-            brush = Brush.verticalGradient(
-                colors = listOf(levelColor.copy(alpha = 0.28f), Color.Transparent)
-            )
-        )
-        drawPath(
-            path = levelPath,
-            color = levelColor,
-            style = Stroke(width = 2.2.dp.toPx(), cap = StrokeCap.Round)
-        )
-
-        // Power (W) curve overlay
-        if (samples.any { kotlin.math.abs(it.powerWatts) > 0.2f }) {
-            val powerPath = Path()
-            samples.forEachIndexed { i, s ->
-                val x = i * step
-                val y = h - (kotlin.math.abs(s.powerWatts) / (maxPower * 1.15f)).coerceIn(0f, 1f) * h
-                if (i == 0) powerPath.moveTo(x, y) else powerPath.lineTo(x, y)
-            }
-            drawPath(
-                path = powerPath,
-                color = powerColor,
-                style = Stroke(width = 1.8.dp.toPx(), cap = StrokeCap.Round)
-            )
+        Spacer(modifier = Modifier.height(6.dp))
+        // X-axis timestamps
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 40.dp),
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Text(timeFmt.format(Date(samples.first().timestampMs)), style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.5.sp, fontFeatureSettings = "tnum"), color = labelColor)
+            Text(timeFmt.format(Date(samples[samples.size / 2].timestampMs)), style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.5.sp, fontFeatureSettings = "tnum"), color = labelColor)
+            Text(timeFmt.format(Date(samples.last().timestampMs)), style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.5.sp, fontFeatureSettings = "tnum"), color = labelColor)
         }
     }
 }
@@ -1231,14 +1431,35 @@ private fun MonitorAppsTab(
     info: BatteryInfo,
     usage: List<AppUsageEntry>,
     hasUsageAccess: Boolean,
+    lastChargeEndMs: Long?,
     onRefresh: () -> Unit
 ) {
     val context = LocalContext.current
     val accent = MaterialTheme.colorScheme.primary
     var rangeIdx by remember { mutableIntStateOf(0) }
     var selectedApp by remember { mutableStateOf<AppUsageEntry?>(null) }
+    var rangedUsage by remember { mutableStateOf(usage) }
     val ranges = listOf("Unplugged", "24 hours", "7 days", "30 days")
-    val totalForegroundMs = usage.sumOf { it.foregroundTimeMs }.coerceAtLeast(1L)
+
+    LaunchedEffect(rangeIdx, hasUsageAccess, lastChargeEndMs, usage) {
+        if (!hasUsageAccess) {
+            rangedUsage = emptyList()
+            return@LaunchedEffect
+        }
+        val now = System.currentTimeMillis()
+        val startMs = when (rangeIdx) {
+            0 -> lastChargeEndMs ?: (now - 24L * 60L * 60L * 1000L)
+            1 -> now - 24L * 60L * 60L * 1000L
+            2 -> now - 7L * 24L * 60L * 60L * 1000L
+            else -> now - 30L * 24L * 60L * 60L * 1000L
+        }
+        rangedUsage = withContext(Dispatchers.IO) {
+            UsageStatsDataSource(context).readTopAppsForRange(startMs, now, limit = 15)
+        }.ifEmpty { if (rangeIdx <= 1) usage else emptyList() }
+    }
+
+    val activeUsage = rangedUsage
+    val totalForegroundMs = activeUsage.sumOf { it.foregroundTimeMs }.coerceAtLeast(1L)
     val designMah = info.capacityEstimateMah ?: 4500
     val estTotalMah = (designMah * (100 - info.level).coerceAtLeast(1) / 100f)
 
@@ -1269,13 +1490,6 @@ private fun MonitorAppsTab(
                 tonalElevation = 1.dp
             ) {
                 Column(modifier = Modifier.padding(18.dp)) {
-                    Text(
-                        text = "Apps",
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.SemiBold,
-                        color = accent
-                    )
-                    Spacer(modifier = Modifier.height(10.dp))
                     SegmentedRangeBar(
                         options = ranges,
                         selectedIndex = rangeIdx,
@@ -1291,14 +1505,14 @@ private fun MonitorAppsTab(
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         MonitorMiniTile(
                             "Est. used",
-                            if (hasUsageAccess && usage.isNotEmpty()) {
+                            if (hasUsageAccess && activeUsage.isNotEmpty()) {
                                 String.format(Locale.US, "%.1f mAh", estTotalMah)
                             } else "—",
                             Modifier.weight(1f)
                         )
                         MonitorMiniTile(
                             "Active apps",
-                            "${usage.size}",
+                            "${activeUsage.size}",
                             Modifier.weight(1f)
                         )
                     }
@@ -1338,7 +1552,7 @@ private fun MonitorAppsTab(
                                 Text("Grant Usage Access")
                             }
                         }
-                    } else if (usage.isEmpty()) {
+                    } else if (activeUsage.isEmpty()) {
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -1369,7 +1583,7 @@ private fun MonitorAppsTab(
                         }
                     } else {
                         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            usage.take(15).forEach { entry ->
+                            activeUsage.take(15).forEach { entry ->
                                 val share = (entry.foregroundTimeMs.toFloat() / totalForegroundMs).coerceIn(0.02f, 1f)
                                 val mah = estTotalMah * share
                                 Column(
@@ -2032,53 +2246,85 @@ private fun BatteryHistoryChart(
     accent: Color
 ) {
     val gridColor = MaterialTheme.colorScheme.outlineVariant
+    val labelColor = MaterialTheme.colorScheme.onSurfaceVariant
+    val timeFmt = remember { SimpleDateFormat("HH:mm", Locale.getDefault()) }
     val pts = remember(samples, currentLevel) {
         if (samples.size >= 2) samples.map { it.level.toFloat() }
         else listOf((currentLevel + 2).coerceAtMost(100).toFloat(), currentLevel.toFloat())
     }
 
-    Canvas(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(140.dp)
-    ) {
-        // Horizontal reference lines (0, 25, 50, 75, 100%)
-        for (i in 0..4) {
-            val y = size.height * (i / 4f)
-            drawLine(
-                color = gridColor.copy(alpha = 0.55f),
-                start = Offset(0f, y),
-                end = Offset(size.width, y),
-                strokeWidth = 0.75.dp.toPx()
-            )
-        }
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(140.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(
+                modifier = Modifier.width(34.dp).fillMaxSize(),
+                verticalArrangement = Arrangement.SpaceBetween,
+                horizontalAlignment = Alignment.End
+            ) {
+                Text("100%", style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.5.sp, fontFeatureSettings = "tnum"), color = labelColor)
+                Text("50%", style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.5.sp, fontFeatureSettings = "tnum"), color = labelColor)
+                Text("0%", style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.5.sp, fontFeatureSettings = "tnum"), color = labelColor)
+            }
+            Spacer(modifier = Modifier.width(6.dp))
+            Canvas(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxSize()
+            ) {
+                // Horizontal reference lines (0, 25, 50, 75, 100%)
+                for (i in 0..4) {
+                    val y = size.height * (i / 4f)
+                    drawLine(
+                        color = gridColor.copy(alpha = 0.55f),
+                        start = Offset(0f, y),
+                        end = Offset(size.width, y),
+                        strokeWidth = 0.75.dp.toPx()
+                    )
+                }
 
-        val linePath = Path()
-        val fillPath = Path()
-        pts.forEachIndexed { idx, pct ->
-            val x = (idx.toFloat() / (pts.size - 1).coerceAtLeast(1)) * size.width
-            val y = size.height - ((pct / 100f).coerceIn(0f, 1f) * size.height)
-            if (idx == 0) {
-                linePath.moveTo(x, y)
-                fillPath.moveTo(x, size.height)
-                fillPath.lineTo(x, y)
-            } else {
-                linePath.lineTo(x, y)
-                fillPath.lineTo(x, y)
+                val linePath = Path()
+                val fillPath = Path()
+                pts.forEachIndexed { idx, pct ->
+                    val x = (idx.toFloat() / (pts.size - 1).coerceAtLeast(1)) * size.width
+                    val y = size.height - ((pct / 100f).coerceIn(0f, 1f) * size.height)
+                    if (idx == 0) {
+                        linePath.moveTo(x, y)
+                        fillPath.moveTo(x, size.height)
+                        fillPath.lineTo(x, y)
+                    } else {
+                        linePath.lineTo(x, y)
+                        fillPath.lineTo(x, y)
+                    }
+                }
+                fillPath.lineTo(size.width, size.height)
+                fillPath.close()
+
+                drawPath(
+                    path = fillPath,
+                    brush = Brush.verticalGradient(listOf(accent.copy(alpha = 0.24f), Color.Transparent))
+                )
+                drawPath(
+                    path = linePath,
+                    color = accent,
+                    style = Stroke(width = 2.4.dp.toPx(), cap = StrokeCap.Round)
+                )
             }
         }
-        fillPath.lineTo(size.width, size.height)
-        fillPath.close()
-
-        drawPath(
-            path = fillPath,
-            brush = Brush.verticalGradient(listOf(accent.copy(alpha = 0.24f), Color.Transparent))
-        )
-        drawPath(
-            path = linePath,
-            color = accent,
-            style = Stroke(width = 2.4.dp.toPx(), cap = StrokeCap.Round)
-        )
+        if (samples.size >= 2) {
+            Spacer(modifier = Modifier.height(6.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(start = 40.dp),
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(timeFmt.format(Date(samples.first().timestampMs)), style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.5.sp, fontFeatureSettings = "tnum"), color = labelColor)
+                Text(timeFmt.format(Date(samples[samples.size / 2].timestampMs)), style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.5.sp, fontFeatureSettings = "tnum"), color = labelColor)
+                Text(timeFmt.format(Date(samples.last().timestampMs)), style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.5.sp, fontFeatureSettings = "tnum"), color = labelColor)
+            }
+        }
     }
 }
 

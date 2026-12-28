@@ -34,7 +34,8 @@ data class DailyBatteryStat(
     val chargesCount: Int,
     val chargingTimeMs: Long,
     val chargedPercent: Int,
-    val avgPowerW: Float
+    val avgPowerW: Float,
+    val drainPercentPerHr: Float? = null
 )
 
 data class BatteryMonitorSummary(
@@ -48,6 +49,7 @@ data class BatteryMonitorSummary(
     val screenOffAvgTempC: Float? = null,
     val screenOnPercentDrop: Int = 0,
     val screenOffPercentDrop: Int = 0,
+    val totalPluggedInMs: Long = 0L,
     val lastChargeSession: ChargingSession? = null,
     val chargingSessions: List<ChargingSession> = emptyList(),
     val dailyChargingStats: List<DailyBatteryStat> = emptyList()

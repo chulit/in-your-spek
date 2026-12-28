@@ -141,6 +141,7 @@ class BatteryHistoryDb(context: Context) :
             var onDischargeMs = 0L
             var offDropPct = 0
             var offDischargeMs = 0L
+            var pluggedInMs = 0L
 
             var onTempSum = 0f
             var onTempCount = 0
@@ -163,6 +164,7 @@ class BatteryHistoryDb(context: Context) :
                 val prev = orderedSamples[i - 1]
                 val curr = orderedSamples[i]
                 val dt = (curr.timestampMs - prev.timestampMs).coerceIn(0L, MAX_SAMPLE_GAP_MS)
+                if (prev.isCharging) pluggedInMs += dt
                 if (prev.isScreenOn) sotMs += dt else offMs += dt
 
                 if (!prev.isCharging && !curr.isCharging) {
@@ -192,7 +194,7 @@ class BatteryHistoryDb(context: Context) :
             } else null
 
             val sessions = extractChargingSessions(orderedSamples)
-            val daily = computeDailyStats(sessions, nowMs)
+            val daily = computeDailyStats(sessions, nowMs, orderedSamples)
 
             return BatteryMonitorSummary(
                 samples = orderedSamples,
@@ -205,6 +207,7 @@ class BatteryHistoryDb(context: Context) :
                 screenOffAvgTempC = if (offTempCount > 0) offTempSum / offTempCount else null,
                 screenOnPercentDrop = onDropPct,
                 screenOffPercentDrop = offDropPct,
+                totalPluggedInMs = pluggedInMs,
                 lastChargeSession = sessions.firstOrNull(),
                 chargingSessions = sessions,
                 dailyChargingStats = daily
@@ -259,17 +262,32 @@ class BatteryHistoryDb(context: Context) :
         }
 
         /**
-         * Aggregates charging sessions across the trailing 7 calendar days (oldest -> today).
+         * Aggregates charging sessions and daily discharge rates across the trailing 7 calendar days (oldest -> today).
          */
         fun computeDailyStats(
             sessions: List<ChargingSession>,
-            nowMs: Long
+            nowMs: Long,
+            orderedSamples: List<BatterySample> = emptyList()
         ): List<DailyBatteryStat> {
             val keyFmt = SimpleDateFormat("yyyy-MM-dd", Locale.US)
             val initialFmt = SimpleDateFormat("EEEEE", Locale.US)
             val todayKey = keyFmt.format(Date(nowMs))
 
             val byDay = sessions.groupBy { keyFmt.format(Date(it.endTimeMs)) }
+            val dropByDay = mutableMapOf<String, Int>()
+            val dischargeMsByDay = mutableMapOf<String, Long>()
+            for (i in 1 until orderedSamples.size) {
+                val prev = orderedSamples[i - 1]
+                val curr = orderedSamples[i]
+                if (!prev.isCharging && !curr.isCharging) {
+                    val dt = (curr.timestampMs - prev.timestampMs).coerceIn(0L, MAX_SAMPLE_GAP_MS)
+                    val drop = (prev.level - curr.level).coerceAtLeast(0)
+                    val key = keyFmt.format(Date(curr.timestampMs))
+                    dropByDay[key] = (dropByDay[key] ?: 0) + drop
+                    dischargeMsByDay[key] = (dischargeMsByDay[key] ?: 0L) + dt
+                }
+            }
+
             val result = mutableListOf<DailyBatteryStat>()
             val cal = Calendar.getInstance().apply { timeInMillis = nowMs }
             cal.add(Calendar.DAY_OF_YEAR, -6)
@@ -279,6 +297,11 @@ class BatteryHistoryDb(context: Context) :
                 val initial = initialFmt.format(cal.time).uppercase(Locale.US)
                 val daySessions = byDay[key].orEmpty()
                 val powers = daySessions.map { it.avgPowerW }.filter { it > 0.1f }
+                val dayDrop = dropByDay[key] ?: 0
+                val dayMs = dischargeMsByDay[key] ?: 0L
+                val dayDrain = if (dayMs >= 60_000L && dayDrop > 0) {
+                    dayDrop / (dayMs / 3_600_000f)
+                } else null
                 result.add(
                     DailyBatteryStat(
                         dayInitial = initial,
@@ -287,7 +310,8 @@ class BatteryHistoryDb(context: Context) :
                         chargesCount = daySessions.size,
                         chargingTimeMs = daySessions.sumOf { it.durationMs },
                         chargedPercent = daySessions.sumOf { it.chargedPercent },
-                        avgPowerW = if (powers.isNotEmpty()) powers.average().toFloat() else 0f
+                        avgPowerW = if (powers.isNotEmpty()) powers.average().toFloat() else 0f,
+                        drainPercentPerHr = dayDrain
                     )
                 )
                 cal.add(Calendar.DAY_OF_YEAR, 1)

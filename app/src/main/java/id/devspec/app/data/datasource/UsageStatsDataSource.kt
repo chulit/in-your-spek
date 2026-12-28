@@ -45,18 +45,29 @@ class UsageStatsDataSource(private val context: Context) {
     }.getOrDefault(false)
 
     fun readTopAppsLast24h(limit: Int = 10): List<AppUsageEntry> {
+        val end = System.currentTimeMillis()
+        return readTopAppsForRange(end - 24L * 60L * 60L * 1000L, end, limit)
+    }
+
+    fun readTopAppsForRange(startMs: Long, endMs: Long, limit: Int = 15): List<AppUsageEntry> {
         if (!hasUsageAccess()) return emptyList()
         return runCatching {
             val usm = context.getSystemService(Context.USAGE_STATS_SERVICE) as UsageStatsManager
-            val end = System.currentTimeMillis()
-            val start = end - 24L * 60L * 60L * 1000L
+            val safeStart = startMs.coerceAtLeast(endMs - 30L * 24L * 60L * 60L * 1000L)
+            val durationMs = (endMs - safeStart).coerceAtLeast(1L)
             val pm = context.packageManager
 
-            val daily = usm.queryUsageStats(UsageStatsManager.INTERVAL_DAILY, start, end).orEmpty()
-            val stats = if (daily.any { it.totalTimeInForeground > 0L }) {
-                daily
+            val interval = when {
+                durationMs > 14L * 24L * 60L * 60L * 1000L -> UsageStatsManager.INTERVAL_MONTHLY
+                durationMs > 3L * 24L * 60L * 60L * 1000L -> UsageStatsManager.INTERVAL_WEEKLY
+                else -> UsageStatsManager.INTERVAL_DAILY
+            }
+
+            val primary = usm.queryUsageStats(interval, safeStart, endMs).orEmpty()
+            val stats = if (primary.any { it.totalTimeInForeground > 0L }) {
+                primary
             } else {
-                usm.queryUsageStats(UsageStatsManager.INTERVAL_BEST, start, end).orEmpty()
+                usm.queryUsageStats(UsageStatsManager.INTERVAL_BEST, safeStart, endMs).orEmpty()
             }
 
             stats
