@@ -9,15 +9,34 @@
     android:paddingHorizontal="14dp"
     android:paddingVertical="10dp">
 
-    <!-- Left: Battery Ring -->
-    <ImageView
-        android:id="@+id/widget_bat_ring"
-        android:layout_width="48dp"
-        android:layout_height="48dp"
-        android:contentDescription="Battery"
-        android:scaleType="fitCenter" />
+    <!-- Left: Vertical Battery Icon + % -->
+    <LinearLayout
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:gravity="center_horizontal"
+        android:orientation="vertical">
 
-    <!-- Middle: Top stats + RAM/Storage bars -->
+        <ImageView
+            android:id="@+id/widget_bat_icon"
+            android:layout_width="22dp"
+            android:layout_height="34dp"
+            android:contentDescription="Battery"
+            android:scaleType="fitCenter" />
+
+        <TextView
+            android:id="@+id/widget_bat_pct"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="2dp"
+            android:fontFamily="sans-serif-medium"
+            android:fontFeatureSettings="tnum"
+            android:text="--%"
+            android:textColor="@color/widget_good"
+            android:textSize="9.5sp"
+            android:textStyle="bold" />
+    </LinearLayout>
+
+    <!-- Middle: Model + stats + RAM/Storage segmented bars -->
     <LinearLayout
         android:layout_width="0dp"
         android:layout_height="wrap_content"
@@ -70,14 +89,12 @@
                 android:layout_weight="1"
                 android:orientation="vertical">
 
-                <ProgressBar
-                    android:id="@+id/widget_ram_bar"
-                    style="?android:attr/progressBarStyleHorizontal"
+                <ImageView
+                    android:id="@+id/widget_ram_bar_img"
                     android:layout_width="match_parent"
-                    android:layout_height="5dp"
-                    android:max="100"
-                    android:progress="50"
-                    android:progressDrawable="@drawable/widget_progress_cyan" />
+                    android:layout_height="7dp"
+                    android:contentDescription="Memory usage"
+                    android:scaleType="fitXY" />
 
                 <TextView
                     android:id="@+id/widget_ram_text"
@@ -100,14 +117,12 @@
                 android:layout_weight="1"
                 android:orientation="vertical">
 
-                <ProgressBar
-                    android:id="@+id/widget_sto_bar"
-                    style="?android:attr/progressBarStyleHorizontal"
+                <ImageView
+                    android:id="@+id/widget_sto_bar_img"
                     android:layout_width="match_parent"
-                    android:layout_height="5dp"
-                    android:max="100"
-                    android:progress="40"
-                    android:progressDrawable="@drawable/widget_progress_indigo" />
+                    android:layout_height="7dp"
+                    android:contentDescription="Storage usage"
+                    android:scaleType="fitXY" />
 
                 <TextView
                     android:id="@+id/widget_sto_text"

@@ -9,8 +9,8 @@ import id.devspec.app.R
 import java.util.Locale
 
 /**
- * 4x2 Pro Instrument Rings widget: Real brand logo header, timestamp,
- * 3 radial arc gauges (Battery, Memory, Storage), and 3 telemetry pills (CPU, Network, Uptime/Sleep).
+ * 4x2 Pro Dashboard widget: Real brand logo header, timestamp,
+ * Battery icon card, segmented Memory & Storage cards, and 3 telemetry pills.
  */
 class DevSpecLargeWidgetProvider : AppWidgetProvider() {
 
@@ -21,37 +21,38 @@ class DevSpecLargeWidgetProvider : AppWidgetProvider() {
     ) {
         val snap = WidgetDataUpdater.captureSnapshot(context)
         val trackColor = ContextCompat.getColor(context, R.color.widget_track)
-        val inkColor = ContextCompat.getColor(context, R.color.widget_ink)
+        val shellColor = ContextCompat.getColor(context, R.color.widget_ink_muted)
+        val batColor = WidgetDataUpdater.batteryRingColor(context, snap)
+        val ramColor = WidgetDataUpdater.ramRingColor(context, snap)
+        val stoColor = WidgetDataUpdater.storageRingColor(context, snap)
 
-        val batRing = WidgetRingRenderer.renderArcRing(
+        val batIcon = WidgetRingRenderer.renderHorizontalBatteryIcon(
             context = context,
             percent = snap.batteryLevel,
-            centerText = "${snap.batteryLevel}%",
-            activeColor = WidgetDataUpdater.batteryRingColor(context, snap),
+            isCharging = snap.isCharging,
+            fillColor = batColor,
+            shellColor = shellColor,
             trackColor = trackColor,
-            textColor = inkColor,
-            sizeDp = 64f,
-            strokeDp = 6.2f
+            widthDp = 42f,
+            heightDp = 22f
         )
-        val ramRing = WidgetRingRenderer.renderArcRing(
+        val ramBar = WidgetRingRenderer.renderSegmentedBar(
             context = context,
             percent = snap.ramPercent,
-            centerText = "${snap.ramPercent}%",
-            activeColor = WidgetDataUpdater.ramRingColor(context, snap),
+            activeColor = ramColor,
             trackColor = trackColor,
-            textColor = inkColor,
-            sizeDp = 64f,
-            strokeDp = 6.2f
+            widthDp = 88f,
+            heightDp = 10f,
+            segments = 10
         )
-        val stoRing = WidgetRingRenderer.renderArcRing(
+        val stoBar = WidgetRingRenderer.renderSegmentedBar(
             context = context,
             percent = snap.storagePercent,
-            centerText = "${snap.storagePercent}%",
-            activeColor = WidgetDataUpdater.storageRingColor(context, snap),
+            activeColor = stoColor,
             trackColor = trackColor,
-            textColor = inkColor,
-            sizeDp = 64f,
-            strokeDp = 6.2f
+            widthDp = 88f,
+            heightDp = 10f,
+            segments = 10
         )
         val brandBadge = WidgetRingRenderer.renderBrandBadge(
             context = context,
@@ -74,13 +75,19 @@ class DevSpecLargeWidgetProvider : AppWidgetProvider() {
                 setTextViewText(R.id.w_lg_subtitle, "${snap.socShortName} · ${snap.androidLabel}")
                 setTextViewText(R.id.w_lg_updated, snap.updatedAtStr)
 
-                setImageViewBitmap(R.id.w_lg_bat_ring, batRing)
+                setImageViewBitmap(R.id.w_lg_bat_icon, batIcon)
+                setTextViewText(R.id.w_lg_bat, "${snap.batteryLevel}%")
+                setTextColor(R.id.w_lg_bat, batColor)
                 setTextViewText(R.id.w_lg_bat_sub, batSub)
 
-                setImageViewBitmap(R.id.w_lg_ram_ring, ramRing)
+                setTextViewText(R.id.w_lg_ram, "${snap.ramPercent}%")
+                setTextColor(R.id.w_lg_ram, ramColor)
+                setImageViewBitmap(R.id.w_lg_ram_bar_img, ramBar)
                 setTextViewText(R.id.w_lg_ram_sub, ramSub)
 
-                setImageViewBitmap(R.id.w_lg_sto_ring, stoRing)
+                setTextViewText(R.id.w_lg_sto, "${snap.storagePercent}%")
+                setTextColor(R.id.w_lg_sto, stoColor)
+                setImageViewBitmap(R.id.w_lg_sto_bar_img, stoBar)
                 setTextViewText(R.id.w_lg_sto_sub, stoSub)
 
                 setTextViewText(R.id.w_lg_cpu, "CPU ${snap.cpuPeakStr}")

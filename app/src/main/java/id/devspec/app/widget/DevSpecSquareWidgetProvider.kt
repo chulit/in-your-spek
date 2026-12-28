@@ -9,8 +9,8 @@ import id.devspec.app.R
 import java.util.Locale
 
 /**
- * 2x2 Square Instrument widget: Mini brand logo header, dual ring gauges (Battery & Memory),
- * and compact Storage bar with free space.
+ * 2x2 Square widget: Mini brand logo header, horizontal Battery icon hero,
+ * and segmented Memory & Storage bar cards.
  */
 class DevSpecSquareWidgetProvider : AppWidgetProvider() {
 
@@ -21,27 +21,38 @@ class DevSpecSquareWidgetProvider : AppWidgetProvider() {
     ) {
         val snap = WidgetDataUpdater.captureSnapshot(context)
         val trackColor = ContextCompat.getColor(context, R.color.widget_track)
-        val inkColor = ContextCompat.getColor(context, R.color.widget_ink)
+        val shellColor = ContextCompat.getColor(context, R.color.widget_ink_muted)
+        val batColor = WidgetDataUpdater.batteryRingColor(context, snap)
+        val ramColor = WidgetDataUpdater.ramRingColor(context, snap)
+        val stoColor = WidgetDataUpdater.storageRingColor(context, snap)
 
-        val batRing = WidgetRingRenderer.renderArcRing(
+        val batIcon = WidgetRingRenderer.renderHorizontalBatteryIcon(
             context = context,
             percent = snap.batteryLevel,
-            centerText = "${snap.batteryLevel}%",
-            activeColor = WidgetDataUpdater.batteryRingColor(context, snap),
+            isCharging = snap.isCharging,
+            fillColor = batColor,
+            shellColor = shellColor,
             trackColor = trackColor,
-            textColor = inkColor,
-            sizeDp = 58f,
-            strokeDp = 5.8f
+            widthDp = 44f,
+            heightDp = 22f
         )
-        val ramRing = WidgetRingRenderer.renderArcRing(
+        val ramBar = WidgetRingRenderer.renderSegmentedBar(
             context = context,
             percent = snap.ramPercent,
-            centerText = "${snap.ramPercent}%",
-            activeColor = WidgetDataUpdater.ramRingColor(context, snap),
+            activeColor = ramColor,
             trackColor = trackColor,
-            textColor = inkColor,
-            sizeDp = 58f,
-            strokeDp = 5.8f
+            widthDp = 120f,
+            heightDp = 8f,
+            segments = 12
+        )
+        val stoBar = WidgetRingRenderer.renderSegmentedBar(
+            context = context,
+            percent = snap.storagePercent,
+            activeColor = stoColor,
+            trackColor = trackColor,
+            widthDp = 120f,
+            heightDp = 8f,
+            segments = 12
         )
         val brandBadge = WidgetRingRenderer.renderBrandBadge(
             context = context,
@@ -53,19 +64,21 @@ class DevSpecSquareWidgetProvider : AppWidgetProvider() {
 
         val chargePrefix = if (snap.isCharging) "⚡ " else ""
         val tempText = String.format(Locale.US, "%s%.1f°C", chargePrefix, snap.batteryTempC)
-        val ramFree = WidgetDataUpdater.formatCompactGb(snap.ramAvailBytes)
-        val stoFree = WidgetDataUpdater.formatCompactGb(snap.storageAvailBytes)
+        val ramFree = "${snap.ramPercent}% · ${WidgetDataUpdater.formatCompactGb(snap.ramAvailBytes)}"
+        val stoFree = "${snap.storagePercent}% · ${WidgetDataUpdater.formatCompactGb(snap.storageAvailBytes)}"
 
         appWidgetIds.forEach { widgetId ->
             val views = RemoteViews(context.packageName, R.layout.widget_square).apply {
                 setImageViewBitmap(R.id.w_sq_brand_logo, brandBadge)
                 setTextViewText(R.id.w_sq_title, snap.deviceModel)
-                setImageViewBitmap(R.id.w_sq_bat_ring, batRing)
+                setImageViewBitmap(R.id.w_sq_bat_icon, batIcon)
+                setTextViewText(R.id.w_sq_bat, "${snap.batteryLevel}%")
+                setTextColor(R.id.w_sq_bat, batColor)
                 setTextViewText(R.id.w_sq_temp, tempText)
-                setImageViewBitmap(R.id.w_sq_ram_ring, ramRing)
                 setTextViewText(R.id.w_sq_ram_free, ramFree)
+                setImageViewBitmap(R.id.w_sq_ram_bar_img, ramBar)
                 setTextViewText(R.id.w_sq_sto_label, stoFree)
-                setProgressBar(R.id.w_sq_sto_bar, 100, snap.storagePercent, false)
+                setImageViewBitmap(R.id.w_sq_sto_bar_img, stoBar)
             }
             WidgetDataUpdater.applyClickHandlers(
                 views = views,

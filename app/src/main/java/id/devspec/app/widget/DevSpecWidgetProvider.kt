@@ -9,8 +9,8 @@ import id.devspec.app.R
 import java.util.Locale
 
 /**
- * 4x1 Standard Bar widget: Battery Instrument Ring, device model & charge status,
- * dual RAM/Storage bars with free space, and tap refresh.
+ * 4x1 Standard Bar widget: Vertical Battery icon, model & stats,
+ * dual segmented RAM/Storage bars with free space, and tap refresh.
  */
 class DevSpecWidgetProvider : AppWidgetProvider() {
 
@@ -21,17 +21,38 @@ class DevSpecWidgetProvider : AppWidgetProvider() {
     ) {
         val snap = WidgetDataUpdater.captureSnapshot(context)
         val trackColor = ContextCompat.getColor(context, R.color.widget_track)
-        val inkColor = ContextCompat.getColor(context, R.color.widget_ink)
+        val shellColor = ContextCompat.getColor(context, R.color.widget_ink_muted)
+        val batColor = WidgetDataUpdater.batteryRingColor(context, snap)
+        val ramColor = WidgetDataUpdater.ramRingColor(context, snap)
+        val stoColor = WidgetDataUpdater.storageRingColor(context, snap)
 
-        val batRing = WidgetRingRenderer.renderArcRing(
+        val batIcon = WidgetRingRenderer.renderVerticalBatteryIcon(
             context = context,
             percent = snap.batteryLevel,
-            centerText = "${snap.batteryLevel}%",
-            activeColor = WidgetDataUpdater.batteryRingColor(context, snap),
+            isCharging = snap.isCharging,
+            fillColor = batColor,
+            shellColor = shellColor,
             trackColor = trackColor,
-            textColor = inkColor,
-            sizeDp = 48f,
-            strokeDp = 5.2f
+            widthDp = 22f,
+            heightDp = 34f
+        )
+        val ramBar = WidgetRingRenderer.renderSegmentedBar(
+            context = context,
+            percent = snap.ramPercent,
+            activeColor = ramColor,
+            trackColor = trackColor,
+            widthDp = 96f,
+            heightDp = 7f,
+            segments = 10
+        )
+        val stoBar = WidgetRingRenderer.renderSegmentedBar(
+            context = context,
+            percent = snap.storagePercent,
+            activeColor = stoColor,
+            trackColor = trackColor,
+            widthDp = 96f,
+            heightDp = 7f,
+            segments = 10
         )
 
         val chargePrefix = if (snap.isCharging) "⚡ " else ""
@@ -41,12 +62,14 @@ class DevSpecWidgetProvider : AppWidgetProvider() {
 
         appWidgetIds.forEach { widgetId ->
             val views = RemoteViews(context.packageName, R.layout.widget_devspec).apply {
-                setImageViewBitmap(R.id.widget_bat_ring, batRing)
+                setImageViewBitmap(R.id.widget_bat_icon, batIcon)
+                setTextViewText(R.id.widget_bat_pct, "${snap.batteryLevel}%")
+                setTextColor(R.id.widget_bat_pct, batColor)
                 setTextViewText(R.id.widget_model_top, snap.deviceModel)
                 setTextViewText(R.id.widget_stats_top, statsText)
-                setProgressBar(R.id.widget_ram_bar, 100, snap.ramPercent, false)
+                setImageViewBitmap(R.id.widget_ram_bar_img, ramBar)
                 setTextViewText(R.id.widget_ram_text, ramText)
-                setProgressBar(R.id.widget_sto_bar, 100, snap.storagePercent, false)
+                setImageViewBitmap(R.id.widget_sto_bar_img, stoBar)
                 setTextViewText(R.id.widget_sto_text, stoText)
             }
             WidgetDataUpdater.applyClickHandlers(

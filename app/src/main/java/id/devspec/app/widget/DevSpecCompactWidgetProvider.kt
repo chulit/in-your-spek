@@ -9,7 +9,7 @@ import id.devspec.app.R
 import java.util.Locale
 
 /**
- * 2x1 Compact Pill widget: Mini Battery Instrument Ring, temp pill, RAM bar, and free RAM label.
+ * 2x1 Compact Pill widget: Vertical Battery icon, temp pill, segmented RAM bar, and free label.
  */
 class DevSpecCompactWidgetProvider : AppWidgetProvider() {
 
@@ -20,17 +20,28 @@ class DevSpecCompactWidgetProvider : AppWidgetProvider() {
     ) {
         val snap = WidgetDataUpdater.captureSnapshot(context)
         val trackColor = ContextCompat.getColor(context, R.color.widget_track)
-        val inkColor = ContextCompat.getColor(context, R.color.widget_ink)
+        val shellColor = ContextCompat.getColor(context, R.color.widget_ink_muted)
+        val batColor = WidgetDataUpdater.batteryRingColor(context, snap)
+        val ramColor = WidgetDataUpdater.ramRingColor(context, snap)
 
-        val batRing = WidgetRingRenderer.renderArcRing(
+        val batIcon = WidgetRingRenderer.renderVerticalBatteryIcon(
             context = context,
             percent = snap.batteryLevel,
-            centerText = "${snap.batteryLevel}%",
-            activeColor = WidgetDataUpdater.batteryRingColor(context, snap),
+            isCharging = snap.isCharging,
+            fillColor = batColor,
+            shellColor = shellColor,
             trackColor = trackColor,
-            textColor = inkColor,
-            sizeDp = 42f,
-            strokeDp = 4.8f
+            widthDp = 20f,
+            heightDp = 30f
+        )
+        val ramBar = WidgetRingRenderer.renderSegmentedBar(
+            context = context,
+            percent = snap.ramPercent,
+            activeColor = ramColor,
+            trackColor = trackColor,
+            widthDp = 96f,
+            heightDp = 7f,
+            segments = 10
         )
 
         val chargePrefix = if (snap.isCharging) "⚡ " else ""
@@ -39,10 +50,12 @@ class DevSpecCompactWidgetProvider : AppWidgetProvider() {
 
         appWidgetIds.forEach { widgetId ->
             val views = RemoteViews(context.packageName, R.layout.widget_compact).apply {
-                setImageViewBitmap(R.id.w_compact_bat_ring, batRing)
+                setImageViewBitmap(R.id.w_compact_bat_icon, batIcon)
+                setTextViewText(R.id.w_compact_bat_pct, "${snap.batteryLevel}%")
+                setTextColor(R.id.w_compact_bat_pct, batColor)
                 setTextViewText(R.id.w_compact_ram_label, "RAM ${snap.ramPercent}%")
                 setTextViewText(R.id.w_compact_temp, tempText)
-                setProgressBar(R.id.w_compact_ram_bar, 100, snap.ramPercent, false)
+                setImageViewBitmap(R.id.w_compact_ram_bar_img, ramBar)
                 setTextViewText(R.id.w_compact_sub, freeText)
             }
             WidgetDataUpdater.applyClickHandlers(

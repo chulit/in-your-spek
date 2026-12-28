@@ -7,6 +7,7 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Matrix
 import android.graphics.Paint
+import android.graphics.Path
 import android.graphics.RectF
 import android.graphics.Shader
 import android.graphics.Typeface
@@ -16,67 +17,266 @@ import id.devspec.app.data.util.DeviceBrandStyle
 import kotlin.math.min
 
 /**
- * Renders anti-aliased radial instrument arc gauges and rounded brand logo badges
- * into crisp Bitmaps for RemoteViews home-screen widgets.
+ * Renders crisp anti-aliased battery icons, segmented memory/storage bars,
+ * and rounded brand logo badges into Bitmaps for RemoteViews home-screen widgets.
  */
 object WidgetRingRenderer {
 
-    fun renderArcRing(
+    /**
+     * Renders a clean horizontal battery icon with terminal nub, rounded fill level,
+     * and optional charging bolt overlay.
+     */
+    fun renderHorizontalBatteryIcon(
         context: Context,
         percent: Int,
-        centerText: String,
-        activeColor: Int,
+        isCharging: Boolean,
+        fillColor: Int,
+        shellColor: Int,
         trackColor: Int,
-        textColor: Int,
-        sizeDp: Float = 66f,
-        strokeDp: Float = 6.5f,
-        sweepDeg: Float = 260f
+        widthDp: Float = 56f,
+        heightDp: Float = 28f
     ): Bitmap {
         val density = context.resources.displayMetrics.density.coerceAtLeast(1.5f)
-        val sizePx = (sizeDp * density).toInt().coerceAtLeast(48)
-        val strokePx = strokeDp * density
+        val wPx = (widthDp * density).toInt().coerceAtLeast(48)
+        val hPx = (heightDp * density).toInt().coerceAtLeast(24)
 
-        val bmp = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
+        val bmp = Bitmap.createBitmap(wPx, hPx, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bmp)
 
-        val pad = strokePx / 2f + 2f * density * 0.5f
-        val rect = RectF(pad, pad, sizePx - pad, sizePx - pad)
-        val startAngle = 90f + (360f - sweepDeg) / 2f
+        val strokePx = (1.8f * density)
+        val capW = 4.0f * density
+        val capGap = 2.0f * density
+        val bodyRight = wPx - capW - capGap - strokePx / 2f
+        val bodyRect = RectF(strokePx / 2f, strokePx / 2f, bodyRight, hPx - strokePx / 2f)
+        val bodyRadius = hPx * 0.24f
 
-        // Background track arc
+        // Subtle inner track
         val trackPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            style = Paint.Style.STROKE
-            strokeWidth = strokePx
-            strokeCap = Paint.Cap.ROUND
+            style = Paint.Style.FILL
             color = trackColor
         }
-        canvas.drawArc(rect, startAngle, sweepDeg, false, trackPaint)
+        canvas.drawRoundRect(bodyRect, bodyRadius, bodyRadius, trackPaint)
 
-        // Active value arc
+        // Inner fill level
         val clamped = percent.coerceIn(0, 100)
-        if (clamped > 0) {
-            val activePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                style = Paint.Style.STROKE
-                strokeWidth = strokePx
-                strokeCap = Paint.Cap.ROUND
-                color = activeColor
+        val innerPad = 3.0f * density
+        val innerLeft = bodyRect.left + innerPad
+        val innerTop = bodyRect.top + innerPad
+        val innerRight = bodyRect.right - innerPad
+        val innerBottom = bodyRect.bottom - innerPad
+        val availW = (innerRight - innerLeft).coerceAtLeast(1f)
+        val fillW = (availW * clamped / 100f).coerceAtLeast(if (clamped > 0) innerPad * 1.4f else 0f)
+        if (fillW > 0f) {
+            val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                style = Paint.Style.FILL
+                color = fillColor
             }
-            val valueSweep = (sweepDeg * clamped / 100f).coerceAtLeast(4f)
-            canvas.drawArc(rect, startAngle, valueSweep, false, activePaint)
+            val fillRect = RectF(innerLeft, innerTop, (innerLeft + fillW).coerceAtMost(innerRight), innerBottom)
+            val fillRadius = (innerBottom - innerTop) * 0.22f
+            canvas.drawRoundRect(fillRect, fillRadius, fillRadius, fillPaint)
         }
 
-        // Centered tabular readout
-        val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = textColor
-            textAlign = Paint.Align.CENTER
-            typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
-            fontFeatureSettings = "tnum"
-            textSize = sizePx * (if (centerText.length >= 4) 0.25f else 0.29f)
+        // Crisp outer shell border
+        val shellPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = strokePx
+            color = shellColor
         }
-        val fm = textPaint.fontMetrics
-        val baseline = (sizePx / 2f) - (fm.ascent + fm.descent) / 2f + (sizePx * 0.01f)
-        canvas.drawText(centerText, sizePx / 2f, baseline, textPaint)
+        canvas.drawRoundRect(bodyRect, bodyRadius, bodyRadius, shellPaint)
 
+        // Terminal nub on the right
+        val capH = hPx * 0.42f
+        val capTop = (hPx - capH) / 2f
+        val capRect = RectF(bodyRect.right + capGap, capTop, wPx.toFloat() - 0.5f, capTop + capH)
+        val capPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.FILL
+            color = shellColor
+        }
+        canvas.drawRoundRect(capRect, capW * 0.45f, capW * 0.45f, capPaint)
+
+        // Charging bolt overlay centered inside battery body
+        if (isCharging) {
+            val cx = bodyRect.centerX()
+            val cy = bodyRect.centerY()
+            val bh = (innerBottom - innerTop) * 0.78f
+            val bw = bh * 0.62f
+            val path = Path().apply {
+                moveTo(cx + bw * 0.14f, cy - bh * 0.50f)
+                lineTo(cx - bw * 0.42f, cy + bh * 0.06f)
+                lineTo(cx - bw * 0.02f, cy + bh * 0.06f)
+                lineTo(cx - bw * 0.14f, cy + bh * 0.50f)
+                lineTo(cx + bw * 0.42f, cy - bh * 0.06f)
+                lineTo(cx + bw * 0.02f, cy - bh * 0.06f)
+                close()
+            }
+            val boltOutline = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                style = Paint.Style.STROKE
+                strokeWidth = 2.0f * density
+                strokeJoin = Paint.Join.ROUND
+                color = Color.argb(165, 16, 20, 26)
+            }
+            val boltFill = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                style = Paint.Style.FILL
+                color = Color.WHITE
+            }
+            canvas.drawPath(path, boltOutline)
+            canvas.drawPath(path, boltFill)
+        }
+
+        return bmp
+    }
+
+    /**
+     * Renders a compact vertical battery icon for narrow side-by-side layouts (4x1 & 2x1).
+     */
+    fun renderVerticalBatteryIcon(
+        context: Context,
+        percent: Int,
+        isCharging: Boolean,
+        fillColor: Int,
+        shellColor: Int,
+        trackColor: Int,
+        widthDp: Float = 24f,
+        heightDp: Float = 38f
+    ): Bitmap {
+        val density = context.resources.displayMetrics.density.coerceAtLeast(1.5f)
+        val wPx = (widthDp * density).toInt().coerceAtLeast(24)
+        val hPx = (heightDp * density).toInt().coerceAtLeast(36)
+
+        val bmp = Bitmap.createBitmap(wPx, hPx, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bmp)
+
+        val strokePx = 1.6f * density
+        val capH = 3.2f * density
+        val capGap = 1.6f * density
+        val bodyTop = capH + capGap + strokePx / 2f
+        val bodyRect = RectF(strokePx / 2f, bodyTop, wPx - strokePx / 2f, hPx - strokePx / 2f)
+        val bodyRadius = wPx * 0.22f
+
+        // Terminal nub on top
+        val capW = wPx * 0.44f
+        val capLeft = (wPx - capW) / 2f
+        val capRect = RectF(capLeft, 0.5f, capLeft + capW, capH)
+        val capPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.FILL
+            color = shellColor
+        }
+        canvas.drawRoundRect(capRect, capH * 0.45f, capH * 0.45f, capPaint)
+
+        // Track
+        val trackPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.FILL
+            color = trackColor
+        }
+        canvas.drawRoundRect(bodyRect, bodyRadius, bodyRadius, trackPaint)
+
+        // Fill from bottom up
+        val clamped = percent.coerceIn(0, 100)
+        val innerPad = 2.6f * density
+        val innerLeft = bodyRect.left + innerPad
+        val innerRight = bodyRect.right - innerPad
+        val innerTop = bodyRect.top + innerPad
+        val innerBottom = bodyRect.bottom - innerPad
+        val availH = (innerBottom - innerTop).coerceAtLeast(1f)
+        val fillH = (availH * clamped / 100f).coerceAtLeast(if (clamped > 0) innerPad * 1.4f else 0f)
+        if (fillH > 0f) {
+            val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                style = Paint.Style.FILL
+                color = fillColor
+            }
+            val fillRect = RectF(innerLeft, (innerBottom - fillH).coerceAtLeast(innerTop), innerRight, innerBottom)
+            canvas.drawRoundRect(fillRect, (innerRight - innerLeft) * 0.18f, (innerRight - innerLeft) * 0.18f, fillPaint)
+        }
+
+        // Shell border
+        val shellPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = strokePx
+            color = shellColor
+        }
+        canvas.drawRoundRect(bodyRect, bodyRadius, bodyRadius, shellPaint)
+
+        if (isCharging) {
+            val cx = bodyRect.centerX()
+            val cy = bodyRect.centerY()
+            val bh = availH * 0.56f
+            val bw = bh * 0.62f
+            val path = Path().apply {
+                moveTo(cx + bw * 0.14f, cy - bh * 0.50f)
+                lineTo(cx - bw * 0.42f, cy + bh * 0.06f)
+                lineTo(cx - bw * 0.02f, cy + bh * 0.06f)
+                lineTo(cx - bw * 0.14f, cy + bh * 0.50f)
+                lineTo(cx + bw * 0.42f, cy - bh * 0.06f)
+                lineTo(cx + bw * 0.02f, cy - bh * 0.06f)
+                close()
+            }
+            val boltOutline = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                style = Paint.Style.STROKE
+                strokeWidth = 1.6f * density
+                strokeJoin = Paint.Join.ROUND
+                color = Color.argb(165, 16, 20, 26)
+            }
+            val boltFill = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                style = Paint.Style.FILL
+                color = Color.WHITE
+            }
+            canvas.drawPath(path, boltOutline)
+            canvas.drawPath(path, boltFill)
+        }
+
+        return bmp
+    }
+
+    /**
+     * Renders a crisp segmented horizontal bar (e.g., for Memory / Storage utilization)
+     * with clean rounded blocks that look far more intuitive than circular rings.
+     */
+    fun renderSegmentedBar(
+        context: Context,
+        percent: Int,
+        activeColor: Int,
+        trackColor: Int,
+        widthDp: Float = 84f,
+        heightDp: Float = 10f,
+        segments: Int = 10
+    ): Bitmap {
+        val density = context.resources.displayMetrics.density.coerceAtLeast(1.5f)
+        val wPx = (widthDp * density).toInt().coerceAtLeast(60)
+        val hPx = (heightDp * density).toInt().coerceAtLeast(8)
+
+        val bmp = Bitmap.createBitmap(wPx, hPx, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bmp)
+        val clamped = percent.coerceIn(0, 100)
+        val gap = 2.0f * density
+        val segW = (wPx - gap * (segments - 1)) / segments.toFloat()
+        val radius = (hPx * 0.36f).coerceAtMost(segW * 0.4f)
+        val filledCount = ((clamped / 100f) * segments).toInt().coerceIn(0, segments)
+        val partial = ((clamped / 100f) * segments) - filledCount
+
+        val trackPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.FILL
+            color = trackColor
+        }
+        val activePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.FILL
+            color = activeColor
+        }
+
+        for (i in 0 until segments) {
+            val left = i * (segW + gap)
+            val rect = RectF(left, 0f, left + segW, hPx.toFloat())
+            canvas.drawRoundRect(rect, radius, radius, trackPaint)
+            when {
+                i < filledCount -> canvas.drawRoundRect(rect, radius, radius, activePaint)
+                i == filledCount && partial > 0.12f -> {
+                    val clip = RectF(left, 0f, left + segW * partial, hPx.toFloat())
+                    canvas.save()
+                    canvas.clipRect(clip)
+                    canvas.drawRoundRect(rect, radius, radius, activePaint)
+                    canvas.restore()
+                }
+            }
+        }
         return bmp
     }
 
