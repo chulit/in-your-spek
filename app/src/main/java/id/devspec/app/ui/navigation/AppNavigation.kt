@@ -30,6 +30,7 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import id.devspec.app.data.util.ThemePreferences
 import id.devspec.app.ui.screens.AppsScreen
+import id.devspec.app.ui.screens.BatteryMonitorScreen
 import id.devspec.app.ui.screens.BatteryScreen
 import id.devspec.app.ui.screens.BenchmarksScreen
 import id.devspec.app.ui.screens.CameraScreen
@@ -48,6 +49,7 @@ enum class DevSpecRoute(val route: String, val title: String, val icon: ImageVec
     HARDWARE("hardware", "Hardware", Icons.Default.Memory),
     SYSTEM("system", "System", Icons.Default.PhoneAndroid),
     BATTERY("battery", "Battery", Icons.Default.BatteryChargingFull),
+    BATTERY_MONITOR("battery_monitor", "Battery monitor"),
     MORE("more", "More", Icons.Default.GridView),
     NETWORK("network", "Network"),
     CAMERA("camera", "Camera"),
@@ -138,8 +140,11 @@ fun DevSpecNavHost(
             composable(DevSpecRoute.BATTERY.route) {
                 BatteryScreen(
                     viewModel = viewModel,
-                    onOpenMonitor = { navController.navigate(DevSpecRoute.TOOLS.route) }
+                    onOpenMonitor = { navController.navigate(DevSpecRoute.BATTERY_MONITOR.route) }
                 )
+            }
+            composable(DevSpecRoute.BATTERY_MONITOR.route) {
+                BatteryMonitorScreen(viewModel = viewModel)
             }
             composable(DevSpecRoute.MORE.route) {
                 MoreMenuScreen(
