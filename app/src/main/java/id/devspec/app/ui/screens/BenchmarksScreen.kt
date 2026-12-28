@@ -5,7 +5,6 @@ import android.os.Build
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -24,33 +23,45 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.Thermostat
+import androidx.compose.material.icons.rounded.Timeline
 import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Tab
+import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
@@ -61,11 +72,14 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import id.devspec.app.data.model.BenchmarkHistoryEntry
+import id.devspec.app.data.model.BenchmarkMode
 import id.devspec.app.data.model.SubtestResult
 import id.devspec.app.data.model.SuiteCategory
 import id.devspec.app.data.model.SuiteLiveState
 import id.devspec.app.data.model.SuiteRunResult
 import id.devspec.app.data.model.ThermalSnapshot
+import id.devspec.app.data.model.TimelinePoint
 import id.devspec.app.data.util.BenchmarkRankings
 import id.devspec.app.data.util.BrandInfo
 import id.devspec.app.data.util.DeviceNameResolver
@@ -82,8 +96,16 @@ import java.util.Locale
 fun BenchmarksScreen(viewModel: DeviceViewModel) {
     val live by viewModel.suiteLiveState.collectAsStateWithLifecycle()
     val result by viewModel.suiteResult.collectAsStateWithLifecycle()
+    val history by viewModel.benchmarkHistory.collectAsStateWithLifecycle()
     val hardware by viewModel.hardware.collectAsStateWithLifecycle()
     val context = LocalContext.current
+
+    var selectedTab by remember { mutableIntStateOf(0) }
+    var selectedMode by remember { mutableStateOf(BenchmarkMode.QUICK) }
+
+    LaunchedEffect(Unit) {
+        viewModel.loadBenchmarkHistory(context)
+    }
 
     val brandStyle = remember {
         val marketModel = DeviceNameResolver.resolveMarketName(context)
@@ -100,145 +122,193 @@ fun BenchmarksScreen(viewModel: DeviceViewModel) {
         )
     }
 
-    LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-        when {
-            live.isRunning -> {
-                item(key = "live_cockpit") {
-                    LiveRunCockpitCard(
-                        live = live,
-                        onCancel = { viewModel.cancelSuiteBenchmark() }
+    Column(modifier = Modifier.fillMaxSize()) {
+        TabRow(
+            selectedTabIndex = selectedTab,
+            containerColor = MaterialTheme.colorScheme.background,
+            contentColor = MaterialTheme.colorScheme.primary
+        ) {
+            Tab(
+                selected = selectedTab == 0,
+                onClick = { selectedTab = 0 },
+                text = { Text("Suite", fontWeight = if (selectedTab == 0) FontWeight.SemiBold else FontWeight.Medium) }
+            )
+            Tab(
+                selected = selectedTab == 1,
+                onClick = {
+                    selectedTab = 1
+                    viewModel.loadBenchmarkHistory(context)
+                },
+                text = {
+                    Text(
+                        if (history.isNotEmpty()) "History (${history.size})" else "History",
+                        fontWeight = if (selectedTab == 1) FontWeight.SemiBold else FontWeight.Medium
                     )
                 }
-                item(key = "live_thermal") {
-                    ThermalTelemetryCard(thermal = live.thermal)
-                }
-                if (live.completedSubtests.isNotEmpty()) {
-                    item(key = "live_results_header") {
-                        SectionHeader(
-                            title = "Results so far",
-                            trailing = "${live.completedSubtests.size} / ${live.totalCount}"
+            )
+        }
+
+        if (selectedTab == 1) {
+            BenchmarkHistoryTab(
+                history = history,
+                onDelete = { id -> viewModel.deleteBenchmarkHistory(context, id) }
+            )
+            return@Column
+        }
+
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            when {
+                live.isRunning -> {
+                    item(key = "live_cockpit") {
+                        LiveRunCockpitCard(
+                            live = live,
+                            onCancel = { viewModel.cancelSuiteBenchmark() }
                         )
                     }
-                    item(key = "live_results_card") {
-                        Surface(
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(20.dp),
-                            color = MaterialTheme.colorScheme.surface,
-                            tonalElevation = 1.dp
-                        ) {
-                            Column(
-                                modifier = Modifier.padding(16.dp),
-                                verticalArrangement = Arrangement.spacedBy(12.dp)
+                    item(key = "live_thermal") {
+                        ThermalTelemetryCard(thermal = live.thermal)
+                    }
+                    if (live.timeline.size >= 2) {
+                        item(key = "live_timeline") {
+                            RunTimelineCard(timeline = live.timeline)
+                        }
+                    }
+                    if (live.completedSubtests.isNotEmpty()) {
+                        item(key = "live_results_header") {
+                            SectionHeader(
+                                title = "Results so far",
+                                trailing = "${live.completedSubtests.size} / ${live.totalCount}"
+                            )
+                        }
+                        item(key = "live_results_card") {
+                            Surface(
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(20.dp),
+                                color = MaterialTheme.colorScheme.surface,
+                                tonalElevation = 1.dp
                             ) {
-                                live.completedSubtests.asReversed().forEachIndexed { idx, sub ->
-                                    if (idx > 0) {
-                                        HorizontalDivider(
-                                            thickness = 0.5.dp,
-                                            color = MaterialTheme.colorScheme.outlineVariant
-                                        )
+                                Column(
+                                    modifier = Modifier.padding(16.dp),
+                                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                                ) {
+                                    live.completedSubtests.asReversed().forEachIndexed { idx, sub ->
+                                        if (idx > 0) {
+                                            HorizontalDivider(
+                                                thickness = 0.5.dp,
+                                                color = MaterialTheme.colorScheme.outlineVariant
+                                            )
+                                        }
+                                        SubtestRow(sub = sub, accent = categoryAccent(sub.category))
                                     }
-                                    SubtestRow(sub = sub, accent = categoryAccent(sub.category))
                                 }
                             }
                         }
                     }
                 }
-            }
 
-            result != null -> {
-                val r = result!!
-                item(key = "result_hero") {
-                    ResultCockpitHeroCard(
-                        result = r,
-                        badgeText = brandStyle.badgeText,
-                        badgeBg = Color(brandStyle.badgeBgColor),
-                        badgeFg = Color(brandStyle.badgeTextColor),
-                        deviceTitle = brandStyle.displayTitle,
-                        socName = socName,
-                        onRunAgain = { viewModel.startSuiteBenchmark(context) },
-                        onShare = {
-                            val summary = buildString {
-                                appendLine("DevSpec Benchmark — ${brandStyle.displayTitle}")
-                                appendLine("SoC: $socName")
-                                appendLine("Overall: %,d".format(Locale.US, r.overallScore))
-                                appendLine("CPU: %,d | Memory: %,d | Disk: %,d | GPU: %,d".format(
-                                    Locale.US, r.cpuScore, r.memoryScore, r.diskScore, r.gpuScore
-                                ))
-                                appendLine("Thermal: ${r.thermalVerdict} | Stability: ±${String.format(Locale.US, "%.1f", r.stabilityPercent)}%")
+                result != null -> {
+                    val r = result!!
+                    item(key = "result_hero") {
+                        ResultCockpitHeroCard(
+                            result = r,
+                            badgeText = brandStyle.badgeText,
+                            badgeBg = Color(brandStyle.badgeBgColor),
+                            badgeFg = Color(brandStyle.badgeTextColor),
+                            deviceTitle = brandStyle.displayTitle,
+                            socName = socName,
+                            onRunAgain = { viewModel.startSuiteBenchmark(context, selectedMode) },
+                            onShare = {
+                                val summary = buildString {
+                                    appendLine("DevSpec Benchmark (${r.mode.label}) — ${brandStyle.displayTitle}")
+                                    appendLine("SoC: $socName")
+                                    appendLine("Overall: %,d".format(Locale.US, r.overallScore))
+                                    appendLine("CPU: %,d | Memory: %,d | Disk: %,d | GPU: %,d".format(
+                                        Locale.US, r.cpuScore, r.memoryScore, r.diskScore, r.gpuScore
+                                    ))
+                                    appendLine("Thermal: ${r.thermalVerdict} | Stability: ±${String.format(Locale.US, "%.1f", r.stabilityPercent)}%")
+                                }
+                                val intent = Intent(Intent.ACTION_SEND).apply {
+                                    type = "text/plain"
+                                    putExtra(Intent.EXTRA_TEXT, summary)
+                                }
+                                context.startActivity(Intent.createChooser(intent, "Share benchmark result"))
                             }
-                            val intent = Intent(Intent.ACTION_SEND).apply {
-                                type = "text/plain"
-                                putExtra(Intent.EXTRA_TEXT, summary)
-                            }
-                            context.startActivity(Intent.createChooser(intent, "Share benchmark result"))
-                        }
-                    )
-                }
-
-                item(key = "result_conditions") {
-                    RunConditionsCard(result = r)
-                }
-
-                items(SuiteCategory.entries, key = { "cat_${it.name}" }) { cat ->
-                    val subs = r.subtests.filter { it.category == cat }
-                    if (subs.isNotEmpty()) {
-                        val score = when (cat) {
-                            SuiteCategory.CPU -> r.cpuScore
-                            SuiteCategory.MEMORY -> r.memoryScore
-                            SuiteCategory.DISK -> r.diskScore
-                            SuiteCategory.GPU -> r.gpuScore
-                        }
-                        val subtitle = when (cat) {
-                            SuiteCategory.CPU -> "General %,d · Crypto %,d".format(Locale.US, r.cpuGeneralScore, r.cpuCryptoScore)
-                            SuiteCategory.GPU -> "Graphics %,d · Compute %,d".format(Locale.US, r.gpuGraphicsScore, r.gpuComputeScore)
-                            SuiteCategory.MEMORY -> "${subs.size} subtests · Bandwidth & latency"
-                            SuiteCategory.DISK -> "${subs.size} subtests · Seq & random I/O"
-                        }
-                        ExpandableCategoryCard(
-                            category = cat,
-                            score = score,
-                            subtitle = subtitle,
-                            subtests = subs,
-                            expanded = expandedCategories[cat] == true,
-                            onToggle = { expandedCategories[cat] = !(expandedCategories[cat] ?: false) }
                         )
                     }
-                }
-            }
 
-            else -> {
-                item(key = "idle_hero") {
-                    IdleLaunchHeroCard(
-                        badgeText = brandStyle.badgeText,
-                        badgeBg = Color(brandStyle.badgeBgColor),
-                        badgeFg = Color(brandStyle.badgeTextColor),
-                        deviceTitle = brandStyle.displayTitle,
-                        socName = socName,
-                        error = live.error,
-                        onStart = { viewModel.startSuiteBenchmark(context) }
-                    )
-                }
+                    if (r.timeline.size >= 2) {
+                        item(key = "result_timeline") {
+                            RunTimelineCard(timeline = r.timeline)
+                        }
+                    }
 
-                item(key = "reference_tiers") {
-                    SectionHeader(title = "Reference tiers", trailing = "Offline")
-                    TonalGroup {
-                        BenchmarkRankings.referenceTiers.forEachIndexed { idx, tier ->
-                            DataRow(
-                                label = tier.label,
-                                value = "CPU ${tier.cpuMultiRef} · GPU ${tier.gpuRef}",
-                                showDivider = idx < BenchmarkRankings.referenceTiers.lastIndex
+                    item(key = "result_conditions") {
+                        RunConditionsCard(result = r)
+                    }
+
+                    items(SuiteCategory.entries, key = { "cat_${it.name}" }) { cat ->
+                        val subs = r.subtests.filter { it.category == cat }
+                        if (subs.isNotEmpty()) {
+                            val score = when (cat) {
+                                SuiteCategory.CPU -> r.cpuScore
+                                SuiteCategory.MEMORY -> r.memoryScore
+                                SuiteCategory.DISK -> r.diskScore
+                                SuiteCategory.GPU -> r.gpuScore
+                            }
+                            val subtitle = when (cat) {
+                                SuiteCategory.CPU -> "General %,d · Crypto %,d".format(Locale.US, r.cpuGeneralScore, r.cpuCryptoScore)
+                                SuiteCategory.GPU -> "Graphics %,d · Compute %,d".format(Locale.US, r.gpuGraphicsScore, r.gpuComputeScore)
+                                SuiteCategory.MEMORY -> "${subs.size} subtests · DRAM bandwidth & latency"
+                                SuiteCategory.DISK -> "${subs.size} subtests · Seq & 4K random I/O"
+                            }
+                            ExpandableCategoryCard(
+                                category = cat,
+                                score = score,
+                                subtitle = subtitle,
+                                subtests = subs,
+                                expanded = expandedCategories[cat] == true,
+                                onToggle = { expandedCategories[cat] = !(expandedCategories[cat] ?: false) }
                             )
                         }
                     }
                 }
-            }
-        }
 
-        item { Spacer(modifier = Modifier.height(8.dp)) }
+                else -> {
+                    item(key = "idle_hero") {
+                        IdleLaunchHeroCard(
+                            badgeText = brandStyle.badgeText,
+                            badgeBg = Color(brandStyle.badgeBgColor),
+                            badgeFg = Color(brandStyle.badgeTextColor),
+                            deviceTitle = brandStyle.displayTitle,
+                            socName = socName,
+                            selectedMode = selectedMode,
+                            onSelectMode = { selectedMode = it },
+                            error = live.error,
+                            onStart = { viewModel.startSuiteBenchmark(context, selectedMode) }
+                        )
+                    }
+
+                    item(key = "reference_tiers") {
+                        SectionHeader(title = "Reference tiers", trailing = "Offline")
+                        TonalGroup {
+                            BenchmarkRankings.referenceTiers.forEachIndexed { idx, tier ->
+                                DataRow(
+                                    label = tier.label,
+                                    value = "CPU ${tier.cpuMultiRef} · GPU ${tier.gpuRef}",
+                                    showDivider = idx < BenchmarkRankings.referenceTiers.lastIndex
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            item { Spacer(modifier = Modifier.height(8.dp)) }
+        }
     }
 }
 
@@ -249,6 +319,8 @@ private fun IdleLaunchHeroCard(
     badgeFg: Color,
     deviceTitle: String,
     socName: String,
+    selectedMode: BenchmarkMode,
+    onSelectMode: (BenchmarkMode) -> Unit,
     error: String?,
     onStart: () -> Unit
 ) {
@@ -308,14 +380,59 @@ private fun IdleLaunchHeroCard(
                 }
             }
 
-            Spacer(modifier = Modifier.height(16.dp))
+            Spacer(modifier = Modifier.height(14.dp))
             Text(
-                text = "26-subtest multi-stage benchmark with 3 iterations per kernel, live thermal headroom, and sparkline stability tracking.",
+                text = "26 real time-boxed subtests with warm-up passes, real OpenGL ES FP32/FP16 GPU shaders, large DRAM buffers, and live thermal timeline.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
 
             Spacer(modifier = Modifier.height(14.dp))
+
+            // Mode selector (Quick run vs Sustained stress)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                BenchmarkMode.entries.forEach { mode ->
+                    val selected = mode == selectedMode
+                    Surface(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(14.dp))
+                            .clickable { onSelectMode(mode) },
+                        shape = RoundedCornerShape(14.dp),
+                        color = if (selected) {
+                            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.72f)
+                        } else {
+                            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
+                        }
+                    ) {
+                        Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
+                            Text(
+                                text = mode.label,
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.SemiBold,
+                                color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface
+                            )
+                            Spacer(modifier = Modifier.height(2.dp))
+                            Text(
+                                text = mode.subtitle,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (selected) {
+                                    MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f)
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                },
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(12.dp))
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -326,7 +443,7 @@ private fun IdleLaunchHeroCard(
                 SuitePill("GPU", "3", categoryAccent(SuiteCategory.GPU), Modifier.weight(1f))
             }
 
-            Spacer(modifier = Modifier.height(18.dp))
+            Spacer(modifier = Modifier.height(16.dp))
             Button(
                 onClick = onStart,
                 shape = RoundedCornerShape(16.dp),
@@ -337,7 +454,7 @@ private fun IdleLaunchHeroCard(
                 Icon(Icons.Rounded.PlayArrow, contentDescription = null, modifier = Modifier.size(20.dp))
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
-                    text = "Run full benchmark",
+                    text = "Start ${selectedMode.label.lowercase(Locale.US)}",
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.SemiBold
                 )
@@ -352,6 +469,296 @@ private fun IdleLaunchHeroCard(
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun RunTimelineCard(timeline: List<TimelinePoint>) {
+    val accent = MaterialTheme.colorScheme.primary
+    val tempColor = Color(0xFFF59E0B)
+    val gridColor = MaterialTheme.colorScheme.outlineVariant
+    val temps = timeline.mapNotNull { it.batteryTempC }
+    val freqs = timeline.mapNotNull { it.cpuAvgMhz }
+
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(18.dp),
+        color = MaterialTheme.colorScheme.surface,
+        tonalElevation = 1.dp
+    ) {
+        Column(modifier = Modifier.padding(16.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        imageVector = Icons.Rounded.Timeline,
+                        contentDescription = null,
+                        tint = accent,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = "Run timeline",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    if (temps.isNotEmpty()) {
+                        Text(
+                            text = String.format(Locale.US, "%.1f°C", temps.last()),
+                            style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                            fontWeight = FontWeight.SemiBold,
+                            color = tempColor
+                        )
+                    }
+                    if (freqs.isNotEmpty()) {
+                        Text(
+                            text = "${freqs.last()} MHz",
+                            style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                            fontWeight = FontWeight.SemiBold,
+                            color = accent
+                        )
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(12.dp))
+
+            Canvas(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(110.dp)
+            ) {
+                for (i in 0..2) {
+                    val y = size.height * (i / 2f)
+                    drawLine(
+                        color = gridColor.copy(alpha = 0.5f),
+                        start = Offset(0f, y),
+                        end = Offset(size.width, y),
+                        strokeWidth = 0.75.dp.toPx()
+                    )
+                }
+
+                // CPU frequency curve (primary)
+                if (freqs.size >= 2) {
+                    val minF = (freqs.minOrNull() ?: 0).toFloat()
+                    val maxF = (freqs.maxOrNull() ?: 1).toFloat()
+                    val spanF = (maxF - minF).coerceAtLeast(200f)
+                    val path = Path()
+                    val fill = Path()
+                    freqs.forEachIndexed { idx, f ->
+                        val x = (idx.toFloat() / (freqs.size - 1)) * size.width
+                        val norm = ((f - minF) / spanF).coerceIn(0f, 1f)
+                        val y = size.height - (norm * (size.height - 14.dp.toPx()) + 7.dp.toPx())
+                        if (idx == 0) {
+                            path.moveTo(x, y)
+                            fill.moveTo(x, size.height)
+                            fill.lineTo(x, y)
+                        } else {
+                            path.lineTo(x, y)
+                            fill.lineTo(x, y)
+                        }
+                    }
+                    fill.lineTo(size.width, size.height)
+                    fill.close()
+                    drawPath(
+                        path = fill,
+                        brush = Brush.verticalGradient(listOf(accent.copy(alpha = 0.2f), Color.Transparent))
+                    )
+                    drawPath(
+                        path = path,
+                        color = accent,
+                        style = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round)
+                    )
+                }
+
+                // Battery temperature curve (amber)
+                if (temps.size >= 2) {
+                    val minT = temps.minOrNull() ?: 25f
+                    val maxT = temps.maxOrNull() ?: 45f
+                    val spanT = (maxT - minT).coerceAtLeast(2f)
+                    val tPath = Path()
+                    temps.forEachIndexed { idx, t ->
+                        val x = (idx.toFloat() / (temps.size - 1)) * size.width
+                        val norm = ((t - minT) / spanT).coerceIn(0f, 1f)
+                        val y = size.height - (norm * (size.height - 14.dp.toPx()) + 7.dp.toPx())
+                        if (idx == 0) tPath.moveTo(x, y) else tPath.lineTo(x, y)
+                    }
+                    drawPath(
+                        path = tPath,
+                        color = tempColor,
+                        style = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round)
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(6.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(
+                    text = "0s",
+                    style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text("● CPU MHz", style = MaterialTheme.typography.labelSmall, color = accent)
+                    Text("● Temp °C", style = MaterialTheme.typography.labelSmall, color = tempColor)
+                }
+                Text(
+                    text = String.format(Locale.US, "%.0fs", timeline.last().elapsedSec),
+                    style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun BenchmarkHistoryTab(
+    history: List<BenchmarkHistoryEntry>,
+    onDelete: (Long) -> Unit
+) {
+    if (history.isEmpty()) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(32.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Icon(
+                    imageVector = Icons.Rounded.History,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(40.dp)
+                )
+                Spacer(modifier = Modifier.height(10.dp))
+                Text(
+                    text = "No saved benchmark runs yet",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text = "Completed runs are stored locally so you can compare performance across updates and thermal states.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+        return
+    }
+
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        itemsIndexed(history, key = { _, item -> item.id }) { idx, entry ->
+            val prev = history.getOrNull(idx + 1)
+            val deltaPct = if (prev != null && prev.overallScore > 0) {
+                ((entry.overallScore - prev.overallScore).toFloat() / prev.overallScore) * 100f
+            } else null
+            val dateStr = remember(entry.timestampMs) {
+                SimpleDateFormat("MMM d, yyyy · HH:mm", Locale.getDefault()).format(Date(entry.timestampMs))
+            }
+
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(18.dp),
+                color = MaterialTheme.colorScheme.surface,
+                tonalElevation = 1.dp
+            ) {
+                Column(modifier = Modifier.padding(16.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = String.format(Locale.US, "%,d", entry.overallScore),
+                                    style = MaterialTheme.typography.headlineSmall.copy(fontFeatureSettings = "tnum"),
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                                if (deltaPct != null) {
+                                    val up = deltaPct >= 0f
+                                    StateTag(
+                                        text = String.format(Locale.US, "%+.1f%%", deltaPct),
+                                        containerColor = if (up) {
+                                            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f)
+                                        } else {
+                                            MaterialTheme.colorScheme.error.copy(alpha = 0.14f)
+                                        },
+                                        contentColor = if (up) {
+                                            MaterialTheme.colorScheme.onPrimaryContainer
+                                        } else {
+                                            MaterialTheme.colorScheme.error
+                                        }
+                                    )
+                                }
+                            }
+                            Text(
+                                text = "$dateStr · ${entry.modeName}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        IconButton(onClick = { onDelete(entry.id) }) {
+                            Icon(
+                                imageVector = Icons.Rounded.DeleteOutline,
+                                contentDescription = "Delete run",
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        HistoryChip("CPU", entry.cpuScore, categoryAccent(SuiteCategory.CPU), Modifier.weight(1f))
+                        HistoryChip("MEM", entry.memoryScore, categoryAccent(SuiteCategory.MEMORY), Modifier.weight(1f))
+                        HistoryChip("DISK", entry.diskScore, categoryAccent(SuiteCategory.DISK), Modifier.weight(1f))
+                        HistoryChip("GPU", entry.gpuScore, categoryAccent(SuiteCategory.GPU), Modifier.weight(1f))
+                    }
+                }
+            }
+        }
+        item { Spacer(modifier = Modifier.height(8.dp)) }
+    }
+}
+
+@Composable
+private fun HistoryChip(label: String, score: Int, accent: Color, modifier: Modifier = Modifier) {
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(10.dp))
+            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
+            .padding(horizontal = 8.dp, vertical = 6.dp)
+    ) {
+        Text(text = label, style = MaterialTheme.typography.labelSmall, color = accent, fontWeight = FontWeight.Bold)
+        Text(
+            text = String.format(Locale.US, "%,d", score),
+            style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onSurface
+        )
     }
 }
 
@@ -402,15 +809,19 @@ private fun LiveRunCockpitCard(
             modifier = Modifier.padding(20.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Text(
-                text = "Running benchmark…",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.onSurface
-            )
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "Running ${live.mode.label.lowercase(Locale.US)}…",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+            }
             Spacer(modifier = Modifier.height(14.dp))
 
-            // Distinct 240° Telemetry Arc Gauge
             Box(modifier = Modifier.size(188.dp), contentAlignment = Alignment.Center) {
                 Canvas(modifier = Modifier.fillMaxSize()) {
                     val strokeW = 12.dp.toPx()
@@ -474,7 +885,6 @@ private fun LiveRunCockpitCard(
 
             Spacer(modifier = Modifier.height(16.dp))
 
-            // 4-stage segmented progress strip
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -658,6 +1068,11 @@ private fun ResultCockpitHeroCard(
                         overflow = TextOverflow.Ellipsis
                     )
                 }
+                StateTag(
+                    text = result.mode.label,
+                    containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                    contentColor = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
 
             Spacer(modifier = Modifier.height(16.dp))
@@ -679,7 +1094,6 @@ private fun ResultCockpitHeroCard(
 
             Spacer(modifier = Modifier.height(14.dp))
 
-            // 4-category proportional mini cards
             val maxCat = listOf(result.cpuScore, result.memoryScore, result.diskScore, result.gpuScore)
                 .maxOrNull()?.coerceAtLeast(1) ?: 1
             Row(
@@ -735,12 +1149,7 @@ private fun CategoryScoreTile(
             .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f))
             .padding(horizontal = 8.dp, vertical = 9.dp)
     ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelSmall,
-            fontWeight = FontWeight.Bold,
-            color = accent
-        )
+        Text(text = label, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = accent)
         Spacer(modifier = Modifier.height(2.dp))
         Text(
             text = String.format(Locale.US, "%,d", score),
@@ -815,7 +1224,11 @@ private fun RunConditionsCard(result: SuiteRunResult) {
             DataRow("Duration", durationStr)
             DataRow("Score stability", String.format(Locale.US, "±%.1f%%", result.stabilityPercent))
             DataRow("Battery temp", tempStr)
-            DataRow("Test settings", "${result.iterations} iterations · ${result.subtests.size} subtests", showDivider = false)
+            DataRow(
+                "Test settings",
+                "${result.mode.label} · ${result.iterations} iter · ${result.mode.cooldownSec}s cooldown",
+                showDivider = false
+            )
         }
     }
 }

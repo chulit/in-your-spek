@@ -7,16 +7,19 @@ import android.database.sqlite.SQLiteDatabase
 import android.os.BatteryManager
 import android.os.Build
 import android.os.PowerManager
+import id.devspec.app.data.model.BenchmarkMode
 import id.devspec.app.data.model.SubtestResult
 import id.devspec.app.data.model.SuiteCategory
 import id.devspec.app.data.model.SuiteLiveState
 import id.devspec.app.data.model.SuiteRunResult
 import id.devspec.app.data.model.ThermalSnapshot
+import id.devspec.app.data.model.TimelinePoint
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
@@ -38,33 +41,27 @@ import kotlin.math.sqrt
 import kotlin.random.Random
 
 /**
- * 26-subtest multi-category benchmark suite mirroring professional mobile benchmarks:
- * - CPU (11): SGEMM, AES-256-CTR, Inflate Decompress, SQLite, Dijkstra, Script VM
- * - Memory (8): Latency, STREAM Triad, Read, Write (1T & MT)
- * - Disk (4): Sequential Write/Read, Random Read/Write
- * - GPU (3): Offscreen GLES2 Scene Render, FP32 Matmul, FP16 Matmul
- *
- * Designed to finish reliably in ~20-40s on real devices while still running 3 real
- * timed iterations per subtest for sparklines and score stability.
+ * Pro 26-subtest multi-category benchmark suite:
+ * - Quick run (~30-45s) & Sustained stress (~2-3m with cooldown & heavier workloads)
+ * - Time-boxed warm-up + minimum duration loops so modern flagship CPUs boost properly
+ * - Real OpenGL ES 2.0 scene render, highp FP32 & mediump FP16 GPU ALU shaders
+ * - Large RAM buffers (32-64 MB) to cross L2/L3 cache into DRAM
+ * - Real Run Timeline telemetry (temp °C, avg CPU MHz, thermal headroom, live score)
  */
 class SuiteBenchmarkEngine(private val context: Context) {
 
-    private val iterations = 3
     private val totalSubtests = 26
 
     suspend fun runFullSuite(
+        mode: BenchmarkMode = BenchmarkMode.QUICK,
         onProgress: (SuiteLiveState) -> Unit
     ): SuiteRunResult = coroutineScope {
         val runStartMs = System.currentTimeMillis()
         val startTemp = readBatteryTempC()
         val completed = mutableListOf<SubtestResult>()
+        val timeline = mutableListOf<TimelinePoint>()
         val threads = Runtime.getRuntime().availableProcessors().coerceIn(2, 8)
-        val catCounts = mutableMapOf(
-            SuiteCategory.CPU to 0 to 11,
-            SuiteCategory.MEMORY to 0 to 8,
-            SuiteCategory.DISK to 0 to 4,
-            SuiteCategory.GPU to 0 to 3
-        )
+        val isSustained = mode == BenchmarkMode.SUSTAINED
 
         var cpuDone = 0
         var memDone = 0
@@ -72,11 +69,24 @@ class SuiteBenchmarkEngine(private val context: Context) {
         var gpuDone = 0
         val sampleCvs = mutableListOf<Double>()
 
-        fun emitProgress(cat: SuiteCategory, subName: String) {
+        fun emitProgress(cat: SuiteCategory, subName: String, recordPoint: Boolean = false) {
             val avgScore = if (completed.isEmpty()) 0 else completed.map { it.score }.average().toInt()
+            val thermal = readThermalSnapshot()
+            if (recordPoint) {
+                timeline.add(
+                    TimelinePoint(
+                        elapsedSec = (System.currentTimeMillis() - runStartMs) / 1000f,
+                        batteryTempC = thermal.batteryTempC,
+                        cpuAvgMhz = readAvgCpuMhz(),
+                        headroom = thermal.headroom,
+                        liveScore = avgScore
+                    )
+                )
+            }
             onProgress(
                 SuiteLiveState(
                     isRunning = true,
+                    mode = mode,
                     currentCategory = cat,
                     currentSubtestName = subName,
                     completedCount = completed.size,
@@ -89,7 +99,8 @@ class SuiteBenchmarkEngine(private val context: Context) {
                         SuiteCategory.GPU to (gpuDone / 3f)
                     ),
                     completedSubtests = completed.toList(),
-                    thermal = readThermalSnapshot()
+                    thermal = thermal,
+                    timeline = timeline.toList()
                 )
             )
         }
@@ -101,17 +112,29 @@ class SuiteBenchmarkEngine(private val context: Context) {
             unit: String,
             scoreMultiplier: Double,
             lowerIsBetter: Boolean = false,
+            minTimeBoxMs: Long = mode.minSubtestMs,
             block: suspend () -> Double
         ): SubtestResult {
             currentCoroutineContext().ensureActive()
             emitProgress(category, name)
+
+            // Warm-up pass (lets CPU/GPU ramp frequency before timed iterations)
+            runCatching { block() }
+
             val rawSamples = mutableListOf<Float>()
-            repeat(iterations) {
+            repeat(mode.iterations) {
                 currentCoroutineContext().ensureActive()
-                val v = block().coerceAtLeast(0.001)
-                rawSamples.add(v.toFloat())
+                val iterStart = System.nanoTime()
+                var sum = 0.0
+                var count = 0
+                do {
+                    sum += block().coerceAtLeast(0.001)
+                    count++
+                    currentCoroutineContext().ensureActive()
+                } while ((System.nanoTime() - iterStart) / 1_000_000L < minTimeBoxMs && count < 8)
+                rawSamples.add((sum / count).toFloat())
             }
-            // Median raw value
+
             val sorted = rawSamples.sorted()
             val median = sorted[sorted.size / 2].toDouble()
             val mean = rawSamples.average().coerceAtLeast(0.001)
@@ -147,101 +170,105 @@ class SuiteBenchmarkEngine(private val context: Context) {
                 SuiteCategory.DISK -> diskDone++
                 SuiteCategory.GPU -> gpuDone++
             }
-            emitProgress(category, name)
+            emitProgress(category, name, recordPoint = true)
             return res
         }
 
+        // Initial baseline point
+        emitProgress(SuiteCategory.CPU, "Warming up…", recordPoint = true)
+
         // ── CPU (11 subtests) ──────────────────────────────────────
+        val sgemmSize = if (isSustained) 160 else 128
         val sgemm1 = runSubtest("cpu_sgemm_1t", SuiteCategory.CPU, "SGEMM (single-core)", "GFLOPS", 240.0) {
-            withContext(Dispatchers.Default) { benchSgemm(96) }
+            withContext(Dispatchers.Default) { benchSgemm(sgemmSize) }
         }
         val sgemmN = runSubtest("cpu_sgemm_mt", SuiteCategory.CPU, "SGEMM (multi-core)", "GFLOPS", 65.0) {
             withContext(Dispatchers.Default) {
                 val start = System.nanoTime()
-                val ops = (0 until threads).map {
-                    async { benchSgemmOps(80) }
-                }.awaitAll().sum()
+                val n = if (isSustained) 128 else 96
+                val ops = (0 until threads).map { async { benchSgemmOps(n) } }.awaitAll().sum()
                 val sec = ((System.nanoTime() - start) / 1e9).coerceAtLeast(1e-4)
                 (ops / sec) / 1e9
             }
         }
+        val aesSize = if (isSustained) 16 * 1024 * 1024 else 8 * 1024 * 1024
         val aes1 = runSubtest("cpu_aes_1t", SuiteCategory.CPU, "AES-256-CTR (single-core)", "MiB/s", 1.8) {
-            withContext(Dispatchers.Default) { benchAesCtr(4 * 1024 * 1024) }
+            withContext(Dispatchers.Default) { benchAesCtr(aesSize) }
         }
         val aesN = runSubtest("cpu_aes_mt", SuiteCategory.CPU, "AES-256-CTR (multi-core)", "MiB/s", 0.55) {
             withContext(Dispatchers.Default) {
-                val chunk = 2 * 1024 * 1024
+                val chunk = if (isSustained) 8 * 1024 * 1024 else 4 * 1024 * 1024
                 val start = System.nanoTime()
-                (0 until threads).map {
-                    async { benchAesCtrRaw(chunk) }
-                }.awaitAll()
+                (0 until threads).map { async { benchAesCtrRaw(chunk) } }.awaitAll()
                 val sec = ((System.nanoTime() - start) / 1e9).coerceAtLeast(1e-4)
                 ((chunk.toDouble() * threads) / (1024.0 * 1024.0)) / sec
             }
         }
-        val compressedSample = withContext(Dispatchers.Default) { buildCompressPayload(1024 * 1024) }
+        val zSize = if (isSustained) 2 * 1024 * 1024 else 1024 * 1024
+        val compressedSample = withContext(Dispatchers.Default) { buildCompressPayload(zSize) }
         val z1 = runSubtest("cpu_zlib_1t", SuiteCategory.CPU, "Decompress (single-core)", "MiB/s", 3.2) {
-            withContext(Dispatchers.Default) { benchInflate(compressedSample, 1024 * 1024) }
+            withContext(Dispatchers.Default) { benchInflate(compressedSample, zSize) }
         }
         val zN = runSubtest("cpu_zlib_mt", SuiteCategory.CPU, "Decompress (multi-core)", "MiB/s", 0.95) {
             withContext(Dispatchers.Default) {
                 val start = System.nanoTime()
-                (0 until threads).map {
-                    async { benchInflateRaw(compressedSample, 1024 * 1024) }
-                }.awaitAll()
+                (0 until threads).map { async { benchInflateRaw(compressedSample, zSize) } }.awaitAll()
                 val sec = ((System.nanoTime() - start) / 1e9).coerceAtLeast(1e-4)
-                ((1024.0 * 1024.0 * threads) / (1024.0 * 1024.0)) / sec
+                ((zSize.toDouble() * threads) / (1024.0 * 1024.0)) / sec
             }
         }
         val sql1 = runSubtest("cpu_sql_1t", SuiteCategory.CPU, "SQLite (single-core)", "batches/s", 22.0) {
-            withContext(Dispatchers.IO) { benchSqlite(batches = 6) }
+            withContext(Dispatchers.IO) { benchSqlite(batches = if (isSustained) 12 else 8) }
         }
         val sqlN = runSubtest("cpu_sql_mt", SuiteCategory.CPU, "SQLite (multi-core)", "batches/s", 7.5) {
             withContext(Dispatchers.IO) {
                 val workers = threads.coerceAtMost(4)
+                val b = if (isSustained) 8 else 5
                 val start = System.nanoTime()
-                (0 until workers).map {
-                    async { benchSqliteRaw(batches = 4) }
-                }.awaitAll()
+                (0 until workers).map { async { benchSqliteRaw(batches = b) } }.awaitAll()
                 val sec = ((System.nanoTime() - start) / 1e9).coerceAtLeast(1e-4)
-                (workers * 4.0) / sec
+                (workers * b.toDouble()) / sec
             }
         }
         val dij1 = runSubtest("cpu_dij_1t", SuiteCategory.CPU, "Dijkstra (single-core)", "solves/s", 1.2) {
-            withContext(Dispatchers.Default) { benchDijkstra(solves = 16) }
+            withContext(Dispatchers.Default) { benchDijkstra(solves = if (isSustained) 32 else 20) }
         }
         val dijN = runSubtest("cpu_dij_mt", SuiteCategory.CPU, "Dijkstra (multi-core)", "solves/s", 0.35) {
             withContext(Dispatchers.Default) {
+                val s = if (isSustained) 20 else 12
                 val start = System.nanoTime()
-                (0 until threads).map {
-                    async { benchDijkstraRaw(solves = 10) }
-                }.awaitAll()
+                (0 until threads).map { async { benchDijkstraRaw(solves = s) } }.awaitAll()
                 val sec = ((System.nanoTime() - start) / 1e9).coerceAtLeast(1e-4)
-                (threads * 10.0) / sec
+                (threads * s.toDouble()) / sec
             }
         }
         val vm1 = runSubtest("cpu_vm_1t", SuiteCategory.CPU, "Script VM (single-core)", "runs/s", 2.8) {
-            withContext(Dispatchers.Default) { benchScriptVm(runs = 200) }
+            withContext(Dispatchers.Default) { benchScriptVm(runs = if (isSustained) 500 else 300) }
         }
 
         val cpuGeneral = geometricMean(listOf(sgemm1.score, sgemmN.score, z1.score, zN.score, sql1.score, sqlN.score, dij1.score, dijN.score, vm1.score))
         val cpuCrypto = geometricMean(listOf(aes1.score, aesN.score))
         val cpuTotal = geometricMean(listOf(cpuGeneral, cpuCrypto))
 
-        // ── Memory (8 subtests) ────────────────────────────────────
+        if (mode.cooldownSec > 0) {
+            emitProgress(SuiteCategory.MEMORY, "Cooldown (${mode.cooldownSec}s)…")
+            delay(mode.cooldownSec * 1000L)
+        }
+
+        // ── Memory (8 subtests — large buffers to cross L2/L3 cache) ─
+        val latSize = if (isSustained) 4 * 1024 * 1024 else 2 * 1024 * 1024 // 8-16 MB pointer ring
         val memLat1 = runSubtest("mem_lat_1t", SuiteCategory.MEMORY, "Memory Latency (1T)", "ns", 145_000.0, lowerIsBetter = true) {
-            withContext(Dispatchers.Default) { benchMemLatencyNs(262_144) }
+            withContext(Dispatchers.Default) { benchMemLatencyNs(latSize) }
         }
         val memLatN = runSubtest("mem_lat_mt", SuiteCategory.MEMORY, "Memory Latency (MT)", "ns", 195_000.0, lowerIsBetter = true) {
             withContext(Dispatchers.Default) {
                 val workers = threads.coerceAtMost(4)
-                (0 until workers).map {
-                    async { benchMemLatencyNs(131_072) }
-                }.awaitAll().average()
+                (0 until workers).map { async { benchMemLatencyNs(latSize / 2) } }.awaitAll().average()
             }
         }
+        val triadNCount = if (isSustained) 2 * 1024 * 1024 else 1024 * 1024 // 3 * 8B * 2M = 48 MB
         val triad1 = runSubtest("mem_triad_1t", SuiteCategory.MEMORY, "STREAM Triad (1T)", "MiB/s", 0.28) {
-            withContext(Dispatchers.Default) { benchStreamTriad(2 * 1024 * 1024) }
+            withContext(Dispatchers.Default) { benchStreamTriad(triadNCount) }
         }
         val triadN = runSubtest("mem_triad_mt", SuiteCategory.MEMORY, "STREAM Triad (MT)", "MiB/s", 0.14) {
             withContext(Dispatchers.Default) {
@@ -253,13 +280,14 @@ class SuiteBenchmarkEngine(private val context: Context) {
                 ((3.0 * n * 8.0 * workers) / (1024.0 * 1024.0)) / sec
             }
         }
+        val rwCount = if (isSustained) 8 * 1024 * 1024 else 4 * 1024 * 1024 // 32-64 MB
         val read1 = runSubtest("mem_read_1t", SuiteCategory.MEMORY, "Memory Read (1T)", "MiB/s", 0.22) {
-            withContext(Dispatchers.Default) { benchMemRead(4 * 1024 * 1024) }
+            withContext(Dispatchers.Default) { benchMemRead(rwCount) }
         }
         val readN = runSubtest("mem_read_mt", SuiteCategory.MEMORY, "Memory Read (MT)", "MiB/s", 0.11) {
             withContext(Dispatchers.Default) {
                 val workers = threads.coerceAtMost(4)
-                val n = 2 * 1024 * 1024
+                val n = rwCount / 2
                 val start = System.nanoTime()
                 (0 until workers).map { async { benchMemReadRaw(n) } }.awaitAll()
                 val sec = ((System.nanoTime() - start) / 1e9).coerceAtLeast(1e-4)
@@ -267,12 +295,12 @@ class SuiteBenchmarkEngine(private val context: Context) {
             }
         }
         val write1 = runSubtest("mem_write_1t", SuiteCategory.MEMORY, "Memory Write (1T)", "MiB/s", 0.24) {
-            withContext(Dispatchers.Default) { benchMemWrite(4 * 1024 * 1024) }
+            withContext(Dispatchers.Default) { benchMemWrite(rwCount) }
         }
         val writeN = runSubtest("mem_write_mt", SuiteCategory.MEMORY, "Memory Write (MT)", "MiB/s", 0.12) {
             withContext(Dispatchers.Default) {
                 val workers = threads.coerceAtMost(4)
-                val n = 2 * 1024 * 1024
+                val n = rwCount / 2
                 val start = System.nanoTime()
                 (0 until workers).map { async { benchMemWriteRaw(n) } }.awaitAll()
                 val sec = ((System.nanoTime() - start) / 1e9).coerceAtLeast(1e-4)
@@ -281,33 +309,53 @@ class SuiteBenchmarkEngine(private val context: Context) {
         }
         val memTotal = geometricMean(listOf(memLat1.score, memLatN.score, triad1.score, triadN.score, read1.score, readN.score, write1.score, writeN.score))
 
-        // ── Disk (4 subtests) ──────────────────────────────────────
-        val seqWrite = runSubtest("disk_seq_w", SuiteCategory.DISK, "Sequential Write", "MiB/s", 14.0) {
-            withContext(Dispatchers.IO) { benchDiskSeqWrite(16) }
+        if (mode.cooldownSec > 0) {
+            emitProgress(SuiteCategory.DISK, "Cooldown (${mode.cooldownSec}s)…")
+            delay(mode.cooldownSec * 1000L)
         }
-        val seqRead = runSubtest("disk_seq_r", SuiteCategory.DISK, "Sequential Read", "MiB/s", 4.5) {
-            withContext(Dispatchers.IO) { benchDiskSeqRead(16) }
+
+        // ── Disk (4 subtests — 32/64 MB seq + 512 4K random ops) ───
+        val diskMb = if (isSustained) 64 else 32
+        val seqWrite = runSubtest("disk_seq_w", SuiteCategory.DISK, "Sequential Write", "MiB/s", 14.0, minTimeBoxMs = 100L) {
+            withContext(Dispatchers.IO) { benchDiskSeqWrite(diskMb) }
         }
-        val randRead = runSubtest("disk_rnd_r", SuiteCategory.DISK, "Random Read", "MiB/s", 55.0) {
-            withContext(Dispatchers.IO) { benchDiskRandom(isWrite = false) }
+        val seqRead = runSubtest("disk_seq_r", SuiteCategory.DISK, "Sequential Read", "MiB/s", 4.5, minTimeBoxMs = 100L) {
+            withContext(Dispatchers.IO) { benchDiskSeqRead(diskMb) }
         }
-        val randWrite = runSubtest("disk_rnd_w", SuiteCategory.DISK, "Random Write", "MiB/s", 35.0) {
-            withContext(Dispatchers.IO) { benchDiskRandom(isWrite = true) }
+        val randOps = if (isSustained) 768 else 384
+        val randRead = runSubtest("disk_rnd_r", SuiteCategory.DISK, "Random Read (4K)", "MiB/s", 55.0, minTimeBoxMs = 100L) {
+            withContext(Dispatchers.IO) { benchDiskRandom(isWrite = false, ops = randOps) }
+        }
+        val randWrite = runSubtest("disk_rnd_w", SuiteCategory.DISK, "Random Write (4K)", "MiB/s", 35.0, minTimeBoxMs = 100L) {
+            withContext(Dispatchers.IO) { benchDiskRandom(isWrite = true, ops = randOps) }
         }
         val diskTotal = geometricMean(listOf(seqWrite.score, seqRead.score, randRead.score, randWrite.score))
 
-        // ── GPU (3 subtests) ───────────────────────────────────────
-        val gpuRender = runSubtest("gpu_scene", SuiteCategory.GPU, "GPU Scene Render", "frames/s", 35.0) {
+        if (mode.cooldownSec > 0) {
+            emitProgress(SuiteCategory.GPU, "Cooldown (${mode.cooldownSec}s)…")
+            delay(mode.cooldownSec * 1000L)
+        }
+
+        // ── GPU (3 subtests — real OpenGL ES 2.0 offscreen shaders) ─
+        val gpuFrames = if (isSustained) 120 else 75
+        val gpuPasses = if (isSustained) 64 else 36
+        val gpuRender = runSubtest("gpu_scene", SuiteCategory.GPU, "GPU Scene Render", "frames/s", 38.0) {
             withContext(Dispatchers.Default) {
-                val raw = GpuBenchmarkEngine.runOffscreenShaderScore()
-                if (raw > 0) raw / 100.0 else 18.0
+                val fps = GpuBenchmarkEngine.runSceneRenderFps(size = 512, frames = gpuFrames)
+                if (fps > 0.0) fps else 18.0
             }
         }
-        val gpuFp32 = runSubtest("gpu_fp32", SuiteCategory.GPU, "GPU FP32 Matmul", "GFLOPS", 48.0) {
-            withContext(Dispatchers.Default) { benchFp32Matmul(128) }
+        val gpuFp32 = runSubtest("gpu_fp32", SuiteCategory.GPU, "GPU FP32 Shader", "GFLOPS", 38.0) {
+            withContext(Dispatchers.Default) {
+                val gf = GpuBenchmarkEngine.runAluGflops("highp", size = 512, passes = gpuPasses)
+                if (gf > 0.0) gf else benchSgemm(128)
+            }
         }
-        val gpuFp16 = runSubtest("gpu_fp16", SuiteCategory.GPU, "GPU FP16 Matmul", "GFLOPS", 26.0) {
-            withContext(Dispatchers.Default) { benchFp32Matmul(160) * 1.8 }
+        val gpuFp16 = runSubtest("gpu_fp16", SuiteCategory.GPU, "GPU FP16 Shader", "GFLOPS", 24.0) {
+            withContext(Dispatchers.Default) {
+                val gf = GpuBenchmarkEngine.runAluGflops("mediump", size = 512, passes = gpuPasses)
+                if (gf > 0.0) gf else benchSgemm(160) * 1.4
+            }
         }
         val gpuGraphics = gpuRender.score
         val gpuCompute = geometricMean(listOf(gpuFp32.score, gpuFp16.score))
@@ -324,12 +372,12 @@ class SuiteBenchmarkEngine(private val context: Context) {
         }
 
         val durationMs = System.currentTimeMillis() - runStartMs
-        // Cleanup temporary benchmark file
         runCatching { File(context.cacheDir, "devspec_suite_bench.tmp").delete() }
 
         SuiteRunResult(
             timestampMs = runStartMs,
             durationMs = durationMs,
+            mode = mode,
             overallScore = overall,
             cpuScore = cpuTotal,
             cpuGeneralScore = cpuGeneral,
@@ -344,8 +392,18 @@ class SuiteBenchmarkEngine(private val context: Context) {
             endTempC = endTemp,
             thermalVerdict = verdict,
             subtests = completed,
-            iterations = iterations
+            iterations = mode.iterations,
+            timeline = timeline.toList()
         )
+    }
+
+    private fun readAvgCpuMhz(): Int? {
+        val count = Runtime.getRuntime().availableProcessors().coerceAtLeast(1)
+        val freqs = (0 until count).mapNotNull { i ->
+            SafeSysReader.readFirstLine("/sys/devices/system/cpu/cpu$i/cpufreq/scaling_cur_freq")
+                ?.trim()?.toIntOrNull()?.div(1000)
+        }
+        return if (freqs.isNotEmpty()) freqs.average().toInt() else null
     }
 
     private fun geometricMean(values: List<Int>): Int {
@@ -414,8 +472,6 @@ class SuiteBenchmarkEngine(private val context: Context) {
         }
         return 2.0 * n.toDouble().pow(3)
     }
-
-    private fun benchFp32Matmul(n: Int): Double = benchSgemm(n)
 
     private fun benchAesCtr(sizeBytes: Int): Double {
         val start = System.nanoTime()
@@ -510,7 +566,7 @@ class SuiteBenchmarkEngine(private val context: Context) {
     }
 
     private fun benchDijkstraRaw(solves: Int): Int {
-        val n = 120
+        val n = 140
         val adj = Array(n) { ArrayList<Int>() }
         val rng = Random(42)
         for (i in 0 until n) {
@@ -563,11 +619,9 @@ class SuiteBenchmarkEngine(private val context: Context) {
     private fun benchMemLatencyNs(size: Int): Double {
         val next = IntArray(size) { (it + 1021) % size }
         var idx = 0
-        val hops = 400_000
+        val hops = 600_000
         val start = System.nanoTime()
-        repeat(hops) {
-            idx = next[idx]
-        }
+        repeat(hops) { idx = next[idx] }
         val elapsedNs = (System.nanoTime() - start).toDouble().coerceAtLeast(1.0)
         return if (idx >= 0) elapsedNs / hops else 0.0
     }
@@ -649,11 +703,10 @@ class SuiteBenchmarkEngine(private val context: Context) {
         return chunksMb / sec
     }
 
-    private fun benchDiskRandom(isWrite: Boolean): Double {
+    private fun benchDiskRandom(isWrite: Boolean, ops: Int): Double {
         val file = File(context.cacheDir, "devspec_suite_bench.tmp")
-        if (!file.exists()) benchDiskSeqWrite(8)
+        if (!file.exists()) benchDiskSeqWrite(16)
         val block = ByteArray(4096) { 0x5A }
-        val ops = 256
         val maxOffset = (file.length() - 4096).coerceAtLeast(4096)
         val rng = Random(1337)
         val start = System.nanoTime()

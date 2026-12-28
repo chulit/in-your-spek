@@ -7,7 +7,10 @@ import id.devspec.app.data.model.AppItem
 import id.devspec.app.data.model.AppUsageEntry
 import id.devspec.app.data.model.BatteryInfo
 import id.devspec.app.data.model.BatteryMonitorSummary
+import id.devspec.app.data.datasource.BenchmarkHistoryDb
 import id.devspec.app.data.datasource.SuiteBenchmarkEngine
+import id.devspec.app.data.model.BenchmarkHistoryEntry
+import id.devspec.app.data.model.BenchmarkMode
 import id.devspec.app.data.model.BenchmarkResult
 import id.devspec.app.data.model.BenchmarkStage
 import id.devspec.app.data.model.SuiteLiveState
@@ -90,6 +93,9 @@ class DeviceViewModel(private val repository: DeviceRepository) : ViewModel() {
     private val _suiteResult = MutableStateFlow<SuiteRunResult?>(null)
     val suiteResult: StateFlow<SuiteRunResult?> = _suiteResult.asStateFlow()
 
+    private val _benchmarkHistory = MutableStateFlow<List<BenchmarkHistoryEntry>>(emptyList())
+    val benchmarkHistory: StateFlow<List<BenchmarkHistoryEntry>> = _benchmarkHistory.asStateFlow()
+
     private var sensorJob: Job? = null
     private var benchmarkJob: Job? = null
     private var suiteJob: Job? = null
@@ -98,18 +104,55 @@ class DeviceViewModel(private val repository: DeviceRepository) : ViewModel() {
         refreshStaticInfo()
     }
 
-    fun startSuiteBenchmark(context: android.content.Context) {
+    fun loadBenchmarkHistory(context: android.content.Context) {
+        viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            runCatching {
+                BenchmarkHistoryDb(context.applicationContext).use { db ->
+                    db.getRecentRuns()
+                }
+            }.onSuccess { _benchmarkHistory.value = it }
+        }
+    }
+
+    fun deleteBenchmarkHistory(context: android.content.Context, id: Long) {
+        viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            runCatching {
+                BenchmarkHistoryDb(context.applicationContext).use { db ->
+                    db.deleteRun(id)
+                    db.getRecentRuns()
+                }
+            }.onSuccess { _benchmarkHistory.value = it }
+        }
+    }
+
+    fun startSuiteBenchmark(
+        context: android.content.Context,
+        mode: BenchmarkMode = BenchmarkMode.QUICK
+    ) {
         if (suiteJob?.isActive == true) return
-        val suiteEngine = SuiteBenchmarkEngine(context.applicationContext)
+        val appCtx = context.applicationContext
+        val suiteEngine = SuiteBenchmarkEngine(appCtx)
         _suiteResult.value = null
-        _suiteLiveState.value = SuiteLiveState(isRunning = true, currentSubtestName = "Initializing…")
+        _suiteLiveState.value = SuiteLiveState(
+            isRunning = true,
+            mode = mode,
+            currentSubtestName = "Initializing…"
+        )
         suiteJob = viewModelScope.launch {
             try {
-                val res = suiteEngine.runFullSuite { live ->
+                val res = suiteEngine.runFullSuite(mode = mode) { live ->
                     _suiteLiveState.value = live
                 }
                 _suiteResult.value = res
                 _suiteLiveState.value = _suiteLiveState.value.copy(isRunning = false)
+                runCatching {
+                    kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                        BenchmarkHistoryDb(appCtx).use { db ->
+                            db.saveRun(res)
+                            db.getRecentRuns()
+                        }
+                    }
+                }.onSuccess { _benchmarkHistory.value = it }
             } catch (cancelled: kotlinx.coroutines.CancellationException) {
                 _suiteLiveState.value = SuiteLiveState(isRunning = false)
                 throw cancelled
