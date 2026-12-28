@@ -1212,110 +1212,120 @@ private fun DashboardOsDetailDialog(
     onDismiss: () -> Unit
 ) {
     val accent = MaterialTheme.colorScheme.primary
+    val primaryContainer = MaterialTheme.colorScheme.primaryContainer
+    val onPrimaryContainer = MaterialTheme.colorScheme.onPrimaryContainer
     val androidVer = sys?.androidVersion ?: Build.VERSION.RELEASE.orEmpty()
     val sdkInt = sys?.sdkInt ?: Build.VERSION.SDK_INT
 
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false)
-    ) {
+    Dialog(onDismissRequest = onDismiss) {
         Surface(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 28.dp),
-            shape = RoundedCornerShape(24.dp),
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(26.dp),
             color = MaterialTheme.colorScheme.surface,
             tonalElevation = 2.dp
         ) {
-            Column(modifier = Modifier.fillMaxWidth()) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 20.dp, vertical = 16.dp),
-                    verticalAlignment = Alignment.CenterVertically
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp, vertical = 20.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                // Scalloped Android Seal Logo
+                Box(
+                    modifier = Modifier.size(84.dp),
+                    contentAlignment = Alignment.Center
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .size(50.dp)
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f)),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = androidVer,
-                            style = MaterialTheme.typography.titleLarge.copy(fontFeatureSettings = "tnum"),
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onPrimaryContainer,
-                            maxLines = 1
-                        )
-                    }
-                    Spacer(modifier = Modifier.width(14.dp))
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "Android $androidVer",
-                            style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.SemiBold,
-                            color = accent
-                        )
-                        Text(
-                            text = "$androidCodename · API $sdkInt",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
-
-                HorizontalDivider(thickness = 0.75.dp, color = MaterialTheme.colorScheme.outlineVariant)
-
-                Column(
-                    modifier = Modifier
-                        .weight(1f, fill = false)
-                        .verticalScroll(rememberScrollState())
-                        .padding(horizontal = 20.dp, vertical = 10.dp)
-                ) {
-                    DataRow("Device", deviceTitle)
-                    if (!sys?.osSkinName.isNullOrBlank()) {
-                        DataRow("OS skin", sys!!.osSkinName!!)
-                    }
-                    DataRow("Security patch", sys?.securityPatch ?: Build.VERSION.SECURITY_PATCH)
-                    DataRow("Build ID", sys?.buildId ?: Build.DISPLAY, monospace = true)
-                    if (!sys?.buildDate.isNullOrBlank()) {
-                        DataRow("Build date", sys!!.buildDate)
-                    }
-                    DataRow("Build type", sys?.buildType ?: Build.TYPE)
-                    if (!sys?.architecture.isNullOrBlank()) {
-                        DataRow("Architecture", sys!!.architecture, monospace = true)
-                    }
-                    if (!sys?.instructionSets.isNullOrBlank()) {
-                        DataRow("Instruction sets", sys!!.instructionSets, monospace = true)
-                    }
-                    if (!sys?.javaVmVersion.isNullOrBlank()) {
-                        DataRow("Runtime", sys!!.javaVmVersion)
-                    }
-                    if (sys != null) {
-                        DataRow("Project Treble", if (sys.projectTreble) "Supported" else "No")
-                        DataRow("Project Mainline", if (sys.projectMainline) "Supported" else "No")
-                        DataRow("Dynamic partitions", if (sys.dynamicPartitions) "Supported" else "No")
-                        DataRow("Seamless updates", if (sys.seamlessUpdates) "Supported" else "No")
-                        if (!sys.activeSlot.isNullOrBlank()) {
-                            DataRow("Active slot", "Slot ${sys.activeSlot}")
+                    Canvas(modifier = Modifier.fillMaxSize()) {
+                        val cx = size.width / 2f
+                        val cy = size.height / 2f
+                        val outerR = size.minDimension * 0.48f
+                        val innerR = outerR * 0.87f
+                        val steps = 28
+                        val path = Path()
+                        for (i in 0 until steps) {
+                            val angle = (2.0 * kotlin.math.PI * i / steps) - (kotlin.math.PI / 2.0)
+                            val r = if (i % 2 == 0) outerR else innerR
+                            val x = cx + (r * kotlin.math.cos(angle)).toFloat()
+                            val y = cy + (r * kotlin.math.sin(angle)).toFloat()
+                            if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
                         }
-                        DataRow("Verified boot", sys.verifiedBootState)
-                        DataRow("SELinux", sys.seLinuxMode)
-                        DataRow("Kernel", sys.kernelVersion, monospace = true, showDivider = false)
+                        path.close()
+                        drawPath(path = path, color = primaryContainer.copy(alpha = 0.72f))
+                        drawPath(
+                            path = path,
+                            color = accent.copy(alpha = 0.55f),
+                            style = Stroke(width = 1.6.dp.toPx())
+                        )
+
+                        // Android robot head silhouette
+                        val coreR = outerR * 0.66f
+                        val headW = coreR * 1.15f
+                        val headH = coreR * 0.86f
+                        val headLeft = cx - headW / 2f
+                        val headTop = cy - coreR * 0.56f
+                        drawLine(
+                            color = accent,
+                            start = Offset(cx - headW * 0.24f, headTop + headH * 0.14f),
+                            end = Offset(cx - headW * 0.40f, headTop - headH * 0.16f),
+                            strokeWidth = 2.dp.toPx(),
+                            cap = StrokeCap.Round
+                        )
+                        drawLine(
+                            color = accent,
+                            start = Offset(cx + headW * 0.24f, headTop + headH * 0.14f),
+                            end = Offset(cx + headW * 0.40f, headTop - headH * 0.16f),
+                            strokeWidth = 2.dp.toPx(),
+                            cap = StrokeCap.Round
+                        )
+                        drawArc(
+                            color = accent,
+                            startAngle = 180f,
+                            sweepAngle = 180f,
+                            useCenter = true,
+                            topLeft = Offset(headLeft, headTop),
+                            size = androidx.compose.ui.geometry.Size(headW, headH)
+                        )
                     }
+                    Text(
+                        text = androidVer,
+                        style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"),
+                        fontWeight = FontWeight.Bold,
+                        color = onPrimaryContainer,
+                        modifier = Modifier.padding(top = 20.dp),
+                        maxLines = 1
+                    )
                 }
 
-                HorizontalDivider(thickness = 0.75.dp, color = MaterialTheme.colorScheme.outlineVariant)
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 8.dp),
-                    horizontalArrangement = Arrangement.End
+                Spacer(modifier = Modifier.height(10.dp))
+                Text(
+                    text = "Android $androidVer",
+                    style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Text(
+                    text = "$androidCodename · API $sdkInt",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+
+                Spacer(modifier = Modifier.height(14.dp))
+                HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant)
+                Spacer(modifier = Modifier.height(4.dp))
+
+                DataRow("Device", deviceTitle)
+                if (!sys?.osSkinName.isNullOrBlank()) {
+                    DataRow("OS", sys!!.osSkinName!!)
+                }
+                DataRow("Security patch", sys?.securityPatch ?: Build.VERSION.SECURITY_PATCH)
+                DataRow("Build", sys?.buildId ?: Build.DISPLAY, monospace = true, showDivider = false)
+
+                Spacer(modifier = Modifier.height(6.dp))
+                TextButton(
+                    onClick = onDismiss,
+                    modifier = Modifier.align(Alignment.End)
                 ) {
-                    TextButton(onClick = onDismiss) {
-                        Text("Close", fontWeight = FontWeight.SemiBold)
-                    }
+                    Text("Close", fontWeight = FontWeight.SemiBold)
                 }
             }
         }

@@ -96,6 +96,15 @@ fun AppsScreen(viewModel: DeviceViewModel) {
         viewModel.loadAppsIfNeeded()
     }
 
+    val currentDetail = selectedApp
+    if (currentDetail != null) {
+        AppDetailScreen(
+            packageName = currentDetail.packageName,
+            onBack = { selectedApp = null }
+        )
+        return
+    }
+
     val userCount = remember(apps) { apps.count { !it.isSystemApp } }
     val systemCount = remember(apps, userCount) { (apps.size - userCount).coerceAtLeast(0) }
 
@@ -247,13 +256,6 @@ fun AppsScreen(viewModel: DeviceViewModel) {
 
             item { Spacer(modifier = Modifier.height(8.dp)) }
         }
-    }
-
-    selectedApp?.let { app ->
-        AppDetailDialog(
-            app = app,
-            onDismiss = { selectedApp = null }
-        )
     }
 }
 
