@@ -76,6 +76,7 @@ import id.devspec.app.data.model.BatteryInfo
 import id.devspec.app.data.model.BatteryMonitorSummary
 import id.devspec.app.data.model.BatterySample
 import id.devspec.app.data.util.DeviceFormatters
+import id.devspec.app.ui.components.AppIcon
 import id.devspec.app.ui.components.SectionHeader
 import id.devspec.app.ui.components.StateTag
 import id.devspec.app.ui.viewmodel.DeviceViewModel
@@ -870,20 +871,12 @@ private fun MonitorAppsTab(
                                         modifier = Modifier.fillMaxWidth(),
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
-                                        Box(
-                                            modifier = Modifier
-                                                .size(34.dp)
-                                                .clip(CircleShape)
-                                                .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.6f)),
-                                            contentAlignment = Alignment.Center
-                                        ) {
-                                            Text(
-                                                text = entry.appLabel.take(1).uppercase(Locale.US),
-                                                style = MaterialTheme.typography.labelLarge,
-                                                fontWeight = FontWeight.Bold,
-                                                color = MaterialTheme.colorScheme.onPrimaryContainer
-                                            )
-                                        }
+                                        AppIcon(
+                                            packageName = entry.packageName,
+                                            appLabel = entry.appLabel,
+                                            size = 36.dp,
+                                            shape = CircleShape
+                                        )
                                         Spacer(modifier = Modifier.width(10.dp))
                                         Column(modifier = Modifier.weight(1f)) {
                                             Text(
