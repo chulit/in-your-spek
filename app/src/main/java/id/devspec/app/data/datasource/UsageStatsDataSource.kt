@@ -36,8 +36,14 @@ class UsageStatsDataSource(private val context: Context) {
             val start = end - 24L * 60L * 60L * 1000L
             val pm = context.packageManager
 
-            usm.queryUsageStats(UsageStatsManager.INTERVAL_DAILY, start, end)
-                .orEmpty()
+            val daily = usm.queryUsageStats(UsageStatsManager.INTERVAL_DAILY, start, end).orEmpty()
+            val stats = if (daily.any { it.totalTimeInForeground > 0L }) {
+                daily
+            } else {
+                usm.queryUsageStats(UsageStatsManager.INTERVAL_BEST, start, end).orEmpty()
+            }
+
+            stats
                 .filter { it.totalTimeInForeground > 0L }
                 .groupBy { it.packageName }
                 .map { (pkg, entries) ->

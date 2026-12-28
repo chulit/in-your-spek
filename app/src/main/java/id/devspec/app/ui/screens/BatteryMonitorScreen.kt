@@ -41,6 +41,7 @@ import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -61,11 +62,15 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import id.devspec.app.data.datasource.UsageStatsDataSource
 import id.devspec.app.data.model.AppUsageEntry
 import id.devspec.app.data.model.BatteryInfo
 import id.devspec.app.data.model.BatteryMonitorSummary
@@ -86,14 +91,31 @@ private enum class MonitorTab(val label: String) {
 
 @Composable
 fun BatteryMonitorScreen(viewModel: DeviceViewModel) {
+    val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
     val battery by viewModel.battery.collectAsStateWithLifecycle()
     val summary by viewModel.batteryMonitorSummary.collectAsStateWithLifecycle()
     val appUsage by viewModel.usageStats.collectAsStateWithLifecycle()
     val dashboard by viewModel.dashboard.collectAsStateWithLifecycle()
     var selectedTab by remember { mutableIntStateOf(0) }
+    var hasUsageAccess by remember {
+        mutableStateOf(UsageStatsDataSource(context).hasUsageAccess())
+    }
 
     LaunchedEffect(Unit) {
+        hasUsageAccess = UsageStatsDataSource(context).hasUsageAccess()
         viewModel.refreshToolsData()
+    }
+
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                hasUsageAccess = UsageStatsDataSource(context).hasUsageAccess()
+                viewModel.refreshToolsData()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
     val tab = MonitorTab.entries[selectedTab]
@@ -140,7 +162,15 @@ fun BatteryMonitorScreen(viewModel: DeviceViewModel) {
                 uptimeMs = dashboard?.uptimeMs ?: 0L
             )
             MonitorTab.CHARGING -> MonitorChargingTab(info = info, summary = summary)
-            MonitorTab.APPS -> MonitorAppsTab(info = info, usage = appUsage)
+            MonitorTab.APPS -> MonitorAppsTab(
+                info = info,
+                usage = appUsage,
+                hasUsageAccess = hasUsageAccess,
+                onRefresh = {
+                    hasUsageAccess = UsageStatsDataSource(context).hasUsageAccess()
+                    viewModel.refreshToolsData()
+                }
+            )
             MonitorTab.HEALTH -> MonitorHealthTab(info = info, summary = summary)
         }
     }
@@ -706,7 +736,12 @@ private fun MonitorChargingTab(info: BatteryInfo, summary: BatteryMonitorSummary
 }
 
 @Composable
-private fun MonitorAppsTab(info: BatteryInfo, usage: List<AppUsageEntry>) {
+private fun MonitorAppsTab(
+    info: BatteryInfo,
+    usage: List<AppUsageEntry>,
+    hasUsageAccess: Boolean,
+    onRefresh: () -> Unit
+) {
     val context = LocalContext.current
     val accent = MaterialTheme.colorScheme.primary
     var rangeIdx by remember { mutableIntStateOf(0) }
@@ -749,7 +784,9 @@ private fun MonitorAppsTab(info: BatteryInfo, usage: List<AppUsageEntry>) {
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         MonitorMiniTile(
                             "Est. used",
-                            String.format(Locale.US, "%.1f mAh", estTotalMah),
+                            if (hasUsageAccess && usage.isNotEmpty()) {
+                                String.format(Locale.US, "%.1f mAh", estTotalMah)
+                            } else "—",
                             Modifier.weight(1f)
                         )
                         MonitorMiniTile(
@@ -761,7 +798,7 @@ private fun MonitorAppsTab(info: BatteryInfo, usage: List<AppUsageEntry>) {
 
                     Spacer(modifier = Modifier.height(16.dp))
 
-                    if (usage.isEmpty()) {
+                    if (!hasUsageAccess) {
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -792,6 +829,35 @@ private fun MonitorAppsTab(info: BatteryInfo, usage: List<AppUsageEntry>) {
                                 shape = RoundedCornerShape(12.dp)
                             ) {
                                 Text("Grant Usage Access")
+                            }
+                        }
+                    } else if (usage.isEmpty()) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f))
+                                .padding(16.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            Icon(
+                                Icons.Rounded.Apps,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(28.dp)
+                            )
+                            Spacer(modifier = Modifier.height(6.dp))
+                            Text(
+                                text = "Usage Access is enabled. Tap refresh to load foreground app activity.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Spacer(modifier = Modifier.height(10.dp))
+                            Button(
+                                onClick = onRefresh,
+                                shape = RoundedCornerShape(12.dp)
+                            ) {
+                                Text("Refresh")
                             }
                         }
                     } else {
