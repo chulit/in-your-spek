@@ -25,6 +25,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.rounded.BatteryChargingFull
 import androidx.compose.material.icons.rounded.Bedtime
@@ -395,7 +396,15 @@ private fun MonitorOverviewTab(
 
     var rangeIdx by remember { mutableIntStateOf(0) }
     val ranges = listOf("24 hours", "7 days", "30 days")
-    val samples = allSamples
+    val samples = remember(allSamples, rangeIdx) {
+        val windowMs = when (rangeIdx) {
+            0 -> 24L * 60L * 60L * 1000L
+            1 -> 7L * 24L * 60L * 60L * 1000L
+            else -> 30L * 24L * 60L * 60L * 1000L
+        }
+        val cutoff = System.currentTimeMillis() - windowMs
+        allSamples.filter { it.timestampMs >= cutoff }
+    }
     val sotMs = scopedSummary?.estimatedScreenOnMs ?: 0L
     val offMs = scopedSummary?.estimatedScreenOffMs ?: 0L
     val totalTracked = (sotMs + offMs).coerceAtLeast(1L)
@@ -1923,6 +1932,25 @@ private fun AppBatteryDetailSheet(
                         overflow = TextOverflow.Ellipsis
                     )
                 }
+                Spacer(modifier = Modifier.width(8.dp))
+                Button(
+                    onClick = {
+                        launchApp()
+                        onDismiss()
+                    },
+                    shape = RoundedCornerShape(14.dp),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                    modifier = Modifier.height(34.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Rounded.OpenInNew,
+                        contentDescription = null,
+                        modifier = Modifier.size(15.dp)
+                    )
+                    Spacer(modifier = Modifier.width(5.dp))
+                    Text("Open", style = MaterialTheme.typography.labelMedium)
+                }
+                Spacer(modifier = Modifier.width(2.dp))
                 IconButton(onClick = { openAppSettings() }) {
                     Icon(
                         Icons.Rounded.Settings,
@@ -1980,7 +2008,7 @@ private fun AppBatteryDetailSheet(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(84.dp),
+                    .height(96.dp),
                 horizontalArrangement = Arrangement.SpaceEvenly,
                 verticalAlignment = Alignment.Bottom
             ) {
@@ -2153,27 +2181,6 @@ private fun AppBatteryDetailSheet(
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
-                }
-            }
-
-            Spacer(modifier = Modifier.height(18.dp))
-
-            // Action pills: Open | Details
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Button(
-                    onClick = {
-                        launchApp()
-                        onDismiss()
-                    },
-                    shape = RoundedCornerShape(14.dp)
-                ) {
-                    Text("Open")
-                }
-                OutlinedButton(
-                    onClick = { openAppSettings() },
-                    shape = RoundedCornerShape(14.dp)
-                ) {
-                    Text("Details")
                 }
             }
         }

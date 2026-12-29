@@ -67,13 +67,15 @@ class BatteryHistoryDb(context: Context) :
             put("power_watts", powerWatts)
         }
         writableDatabase.insert(TABLE_SAMPLES, null, values)
-        // Retain up to 2,000 samples (~7-14 days of history)
+        // Retain up to 15,000 samples (~30 days of history)
+        val thirtyDaysAgo = now - 30L * 24L * 60L * 60L * 1000L
         writableDatabase.execSQL(
-            "DELETE FROM $TABLE_SAMPLES WHERE id NOT IN (SELECT id FROM $TABLE_SAMPLES ORDER BY timestamp_ms DESC LIMIT 2000)"
+            "DELETE FROM $TABLE_SAMPLES WHERE timestamp_ms < ? OR id NOT IN (SELECT id FROM $TABLE_SAMPLES ORDER BY timestamp_ms DESC LIMIT 15000)",
+            arrayOf(thirtyDaysAgo)
         )
     }
 
-    fun getRecentSamples(limit: Int = 1200): List<BatterySample> {
+    fun getRecentSamples(limit: Int = 15000): List<BatterySample> {
         val list = mutableListOf<BatterySample>()
         readableDatabase.rawQuery(
             "SELECT id, timestamp_ms, level, temp_c, is_charging, is_screen_on, current_ma, voltage_mv, power_watts FROM $TABLE_SAMPLES ORDER BY timestamp_ms DESC LIMIT ?",
@@ -99,7 +101,7 @@ class BatteryHistoryDb(context: Context) :
     }
 
     fun getSummary(): BatteryMonitorSummary {
-        val samples = getRecentSamples(limit = 1200)
+        val samples = getRecentSamples(limit = 15000)
         return computeSummary(samples, System.currentTimeMillis())
     }
 
