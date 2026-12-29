@@ -1,7 +1,10 @@
 package id.devspec.app.ui.screens
 
+import android.content.ComponentName
 import android.content.Intent
 import android.os.Build
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -1387,14 +1390,23 @@ private fun DashboardQuickDetailDialog(
         DashboardCardDetail.RAM -> "Memory"
         else -> card.title
     }
-    val settingsIntent = remember(card) {
+    val settingsIntents = remember(card) {
         when (card) {
-            DashboardCardDetail.BATTERY -> Intent(Intent.ACTION_POWER_USAGE_SUMMARY)
-            DashboardCardDetail.NETWORK -> Intent(Settings.ACTION_WIRELESS_SETTINGS)
-            DashboardCardDetail.APPS -> Intent(Settings.ACTION_APPLICATION_SETTINGS)
-            DashboardCardDetail.DISPLAY -> Intent(Settings.ACTION_DISPLAY_SETTINGS)
-            DashboardCardDetail.RAM -> Intent(Settings.ACTION_DEVICE_INFO_SETTINGS)
-            DashboardCardDetail.STORAGE -> Intent(Settings.ACTION_INTERNAL_STORAGE_SETTINGS)
+            DashboardCardDetail.BATTERY -> listOf(Intent(Intent.ACTION_POWER_USAGE_SUMMARY))
+            DashboardCardDetail.NETWORK -> listOf(Intent(Settings.ACTION_WIRELESS_SETTINGS))
+            DashboardCardDetail.APPS -> listOf(Intent(Settings.ACTION_APPLICATION_SETTINGS))
+            DashboardCardDetail.DISPLAY -> listOf(Intent(Settings.ACTION_DISPLAY_SETTINGS))
+            DashboardCardDetail.RAM -> listOf(
+                Intent().setComponent(
+                    ComponentName("com.android.settings", "com.android.settings.Settings\$AppMemoryUsageActivity")
+                ),
+                Intent().setComponent(
+                    ComponentName("com.android.settings", "com.android.settings.Settings\$MemorySettingsActivity")
+                ),
+                Intent(Settings.ACTION_MANAGE_ALL_APPLICATIONS_SETTINGS),
+                Intent(Settings.ACTION_DEVICE_INFO_SETTINGS)
+            )
+            DashboardCardDetail.STORAGE -> listOf(Intent(Settings.ACTION_INTERNAL_STORAGE_SETTINGS))
         }
     }
 
@@ -1629,12 +1641,14 @@ private fun DashboardQuickDetailDialog(
                             val hz = hw?.displayRefreshRateHz?.toInt() ?: 0
 
                             Row(
-                                modifier = Modifier.fillMaxWidth(),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(IntrinsicSize.Max),
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                PopupStatTile("Resolution", res, hwDetails?.aspectRatio?.takeIf { it.isNotBlank() }, Modifier.weight(1.25f))
-                                PopupStatTile("Screen size", sizeStr, if (ppi > 0) "$ppi ppi" else null, Modifier.weight(1f))
-                                PopupStatTile("Refresh", if (hz > 0) "$hz Hz" else "—", null, Modifier.weight(0.9f), valueColor = accent)
+                                PopupStatTile("Resolution", res, hwDetails?.aspectRatio?.takeIf { it.isNotBlank() }, Modifier.weight(1.25f).fillMaxHeight())
+                                PopupStatTile("Screen size", sizeStr, if (ppi > 0) "$ppi ppi" else null, Modifier.weight(1f).fillMaxHeight())
+                                PopupStatTile("Refresh", if (hz > 0) "$hz Hz" else "—", null, Modifier.weight(0.9f).fillMaxHeight(), valueColor = accent)
                             }
                             Spacer(modifier = Modifier.height(12.dp))
                             DataRow("Current refresh rate", if (hz > 0) "$hz Hz" else "—")
@@ -1662,27 +1676,29 @@ private fun DashboardQuickDetailDialog(
                             val animZram by animateFloatAsState(targetValue = zramFrac, label = "dlg_zram_bar")
 
                             Row(
-                                modifier = Modifier.fillMaxWidth(),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(IntrinsicSize.Max),
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 PopupStatTile(
                                     "RAM",
                                     DeviceFormatters.formatBytes(total),
                                     "Physical",
-                                    Modifier.weight(1f)
+                                    Modifier.weight(1f).fillMaxHeight()
                                 )
                                 PopupStatTile(
                                     "Available",
                                     DeviceFormatters.formatBytes(free),
                                     "$freePct% free",
-                                    Modifier.weight(1f),
+                                    Modifier.weight(1f).fillMaxHeight(),
                                     valueColor = accent
                                 )
                                 PopupStatTile(
                                     "Pressure",
                                     pressure,
                                     null,
-                                    Modifier.weight(0.95f)
+                                    Modifier.weight(0.95f).fillMaxHeight()
                                 )
                             }
                             Spacer(modifier = Modifier.height(16.dp))
@@ -1808,7 +1824,11 @@ private fun DashboardQuickDetailDialog(
                     Spacer(modifier = Modifier.width(6.dp))
                     FilledTonalButton(
                         onClick = {
-                            runCatching { context.startActivity(settingsIntent) }
+                            for (intent in settingsIntents) {
+                                if (runCatching { context.startActivity(intent) }.isSuccess) {
+                                    break
+                                }
+                            }
                             onDismiss()
                         },
                         shape = RoundedCornerShape(14.dp),
