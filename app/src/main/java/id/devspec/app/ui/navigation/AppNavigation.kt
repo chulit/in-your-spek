@@ -22,7 +22,9 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -188,7 +190,12 @@ fun DevSpecNavHost(
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
-        snackbarHost = { SnackbarHost(snackbarHostState) },
+        snackbarHost = {
+            SnackbarHost(
+                hostState = snackbarHostState,
+                modifier = Modifier.padding(bottom = if (isTopLevel) 84.dp else 0.dp)
+            )
+        },
         topBar = {
             if (!isAppDetail && !hideTopBarForDetail) {
                 TopAppBar(
@@ -212,29 +219,17 @@ fun DevSpecNavHost(
                     )
                 )
             }
-        },
-        bottomBar = {
-            if (isTopLevel) {
-                FloatingDockNavBar(
-                    tabs = bottomTabs,
-                    currentRoute = currentRoute,
-                    onSelect = { tab ->
-                        navController.navigate(tab.route) {
-                            popUpTo(navController.graph.findStartDestination().id) {
-                                saveState = true
-                            }
-                            launchSingleTop = true
-                            restoreState = true
-                        }
-                    }
-                )
-            }
         }
     ) { innerPadding ->
-        NavHost(
-            navController = navController,
-            startDestination = DevSpecRoute.DASHBOARD.route,
-            modifier = Modifier.padding(innerPadding),
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(top = innerPadding.calculateTopPadding())
+        ) {
+            NavHost(
+                navController = navController,
+                startDestination = DevSpecRoute.DASHBOARD.route,
+                modifier = Modifier.fillMaxSize(),
             enterTransition = {
                 fadeIn(animationSpec = tween(200)) +
                     slideInHorizontally(animationSpec = tween(220)) { it / 20 }
@@ -307,6 +302,29 @@ fun DevSpecNavHost(
             composable(DevSpecRoute.TESTS.route) { TestsScreen(viewModel) }
             composable(DevSpecRoute.TOOLS.route) { ToolsScreen(viewModel) }
         }
+
+            if (isTopLevel) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .fillMaxWidth()
+                ) {
+                    FloatingDockNavBar(
+                        tabs = bottomTabs,
+                        currentRoute = currentRoute,
+                        onSelect = { tab ->
+                            navController.navigate(tab.route) {
+                                popUpTo(navController.graph.findStartDestination().id) {
+                                    saveState = true
+                                }
+                                launchSingleTop = true
+                                restoreState = true
+                            }
+                        }
+                    )
+                }
+            }
+        }
     }
 }
 
@@ -317,10 +335,20 @@ private fun FloatingDockNavBar(
     onSelect: (DevSpecRoute) -> Unit
 ) {
     val haptic = LocalHapticFeedback.current
+    val bgFade = MaterialTheme.colorScheme.background
 
     Box(
         modifier = Modifier
             .fillMaxWidth()
+            .background(
+                Brush.verticalGradient(
+                    colors = listOf(
+                        Color.Transparent,
+                        bgFade.copy(alpha = 0.72f),
+                        bgFade
+                    )
+                )
+            )
             .navigationBarsPadding()
             .padding(horizontal = 16.dp, vertical = 10.dp),
         contentAlignment = Alignment.Center
@@ -328,23 +356,23 @@ private fun FloatingDockNavBar(
         Surface(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(30.dp),
-            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.96f),
-            shadowElevation = 6.dp,
-            tonalElevation = 2.dp,
+            color = MaterialTheme.colorScheme.surface,
+            shadowElevation = 8.dp,
+            tonalElevation = 1.dp,
             border = BorderStroke(0.75.dp, MaterialTheme.colorScheme.outlineVariant)
         ) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 8.dp, vertical = 6.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                horizontalArrangement = Arrangement.SpaceEvenly,
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 tabs.forEach { tab ->
                     val selected = currentRoute == tab.route
                     val pillColor by animateColorAsState(
                         targetValue = if (selected) {
-                            MaterialTheme.colorScheme.primaryContainer
+                            MaterialTheme.colorScheme.primary
                         } else {
                             Color.Transparent
                         },
@@ -353,7 +381,7 @@ private fun FloatingDockNavBar(
                     )
                     val contentColor by animateColorAsState(
                         targetValue = if (selected) {
-                            MaterialTheme.colorScheme.onPrimaryContainer
+                            MaterialTheme.colorScheme.onPrimary
                         } else {
                             MaterialTheme.colorScheme.onSurfaceVariant
                         },
