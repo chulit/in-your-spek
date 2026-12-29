@@ -255,7 +255,11 @@ fun BenchmarksScreen(viewModel: DeviceViewModel) {
                         RunConditionsCard(result = r)
                     }
 
-                    items(SuiteCategory.entries, key = { "cat_${it.name}" }) { cat ->
+                    items(
+                        items = SuiteCategory.entries,
+                        key = { "cat_${it.name}" },
+                        contentType = { "suite_category" }
+                    ) { cat ->
                         val subs = r.subtests.filter { it.category == cat }
                         if (subs.isNotEmpty()) {
                             val score = when (cat) {
@@ -649,18 +653,24 @@ private fun BenchmarkHistoryTab(
         return
     }
 
+    val historyDateFmt = remember { SimpleDateFormat("MMM d, yyyy · HH:mm", Locale.getDefault()) }
+
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        itemsIndexed(history, key = { _, item -> item.id }) { idx, entry ->
+        itemsIndexed(
+            items = history,
+            key = { _, item -> item.id },
+            contentType = { _, _ -> "history_entry" }
+        ) { idx, entry ->
             val prev = history.getOrNull(idx + 1)
             val deltaPct = if (prev != null && prev.overallScore > 0) {
                 ((entry.overallScore - prev.overallScore).toFloat() / prev.overallScore) * 100f
             } else null
-            val dateStr = remember(entry.timestampMs) {
-                SimpleDateFormat("MMM d, yyyy · HH:mm", Locale.getDefault()).format(Date(entry.timestampMs))
+            val dateStr = remember(entry.timestampMs, historyDateFmt) {
+                historyDateFmt.format(Date(entry.timestampMs))
             }
 
             Surface(
@@ -1012,8 +1022,9 @@ private fun ResultCockpitHeroCard(
     onRunAgain: () -> Unit,
     onShare: () -> Unit
 ) {
-    val dateStr = remember(result.timestampMs) {
-        SimpleDateFormat("MMM d, HH:mm", Locale.getDefault()).format(Date(result.timestampMs))
+    val dateFmt = remember { SimpleDateFormat("MMM d, HH:mm", Locale.getDefault()) }
+    val dateStr = remember(result.timestampMs, dateFmt) {
+        dateFmt.format(Date(result.timestampMs))
     }
 
     Surface(

@@ -252,7 +252,11 @@ fun AppsScreen(
                     }
                 }
             } else {
-                itemsIndexed(filtered, key = { _, app -> app.packageName }) { _, app ->
+                itemsIndexed(
+                    items = filtered,
+                    key = { _, app -> app.packageName },
+                    contentType = { _, _ -> "app_row" }
+                ) { _, app ->
                     AppEntryCard(
                         app = app,
                         showSystemBadge = selectedTab == AppCategoryTab.ALL && app.isSystemApp,

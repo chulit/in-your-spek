@@ -291,7 +291,11 @@ private fun SensorsListView(
             }
         }
 
-        items(interactiveSensors, key = { "live_${it.type}_${it.name}_${it.vendor}" }) { sensor ->
+        items(
+            items = interactiveSensors,
+            key = { "live_${it.type}_${it.name}_${it.vendor}" },
+            contentType = { "live_sensor" }
+        ) { sensor ->
             SensorListCard(
                 icon = sensorIconFor(sensor.type),
                 title = sensor.typeName,
@@ -308,7 +312,11 @@ private fun SensorsListView(
                 SectionHeader(title = "Other sensors", trailing = "${infoOnlySensors.size} · Info only")
             }
 
-            items(infoOnlySensors, key = { "info_${it.type}_${it.name}_${it.vendor}_${it.isWakeUp}" }) { sensor ->
+            items(
+                items = infoOnlySensors,
+                key = { "info_${it.type}_${it.name}_${it.vendor}_${it.isWakeUp}" },
+                contentType = { "info_sensor" }
+            ) { sensor ->
                 InlineSensorSpecCard(sensor = sensor)
             }
         }

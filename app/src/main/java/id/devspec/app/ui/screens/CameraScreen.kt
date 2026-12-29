@@ -82,6 +82,10 @@ fun CameraScreen(viewModel: DeviceViewModel) {
         return
     }
 
+    val videoCameras = remember(cameras) {
+        cameras.filter { it.videoProfiles.isNotEmpty() || it.maxVideoFps > 0 }
+    }
+
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
@@ -114,22 +118,29 @@ fun CameraScreen(viewModel: DeviceViewModel) {
             }
         }
 
-        items(cameras, key = { it.id }) { cam ->
+        items(
+            items = cameras,
+            key = { it.id },
+            contentType = { "camera_card" }
+        ) { cam ->
             CameraSummaryCard(
                 cam = cam,
                 onOpenDetails = { selectedCamera = cam }
             )
         }
 
-        val videoCameras = cameras.filter { it.videoProfiles.isNotEmpty() || it.maxVideoFps > 0 }
         if (videoCameras.isNotEmpty()) {
-            item(key = "video_capture_header") {
+            item(key = "video_capture_header", contentType = "section_header") {
                 SectionHeader(
                     title = "Video capture",
                     trailing = "${videoCameras.size} ${if (videoCameras.size == 1) "lens" else "lenses"}"
                 )
             }
-            items(videoCameras, key = { "video_${it.id}" }) { cam ->
+            items(
+                items = videoCameras,
+                key = { "video_${it.id}" },
+                contentType = { "video_camera_card" }
+            ) { cam ->
                 VideoCaptureCard(cam = cam)
             }
         }

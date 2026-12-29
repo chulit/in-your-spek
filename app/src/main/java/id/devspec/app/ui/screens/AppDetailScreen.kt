@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -502,7 +503,11 @@ private fun AppComponentsView(info: AppDetailInfo, onBack: () -> Unit) {
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            items(currentItems, key = { it.fullName }) { comp ->
+            items(
+                items = currentItems,
+                key = { it.fullName },
+                contentType = { "component" }
+            ) { comp ->
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(16.dp),
@@ -622,7 +627,11 @@ private fun AppManifestView(info: AppDetailInfo, onBack: () -> Unit) {
             contentPadding = PaddingValues(vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(2.dp)
         ) {
-            items(lines) { line ->
+            itemsIndexed(
+                items = lines,
+                key = { idx, _ -> idx },
+                contentType = { _, _ -> "manifest_line" }
+            ) { _, line ->
                 val styled = remember(line, tagColor, attrColor) {
                     buildAnnotatedString {
                         val trimmed = line.trimStart()
