@@ -32,6 +32,7 @@ import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -40,6 +41,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -80,8 +82,13 @@ import id.devspec.app.ui.components.StateTag
 import id.devspec.app.ui.viewmodel.DeviceViewModel
 import java.util.Locale
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun DashboardScreen(viewModel: DeviceViewModel) {
+fun DashboardScreen(
+    viewModel: DeviceViewModel,
+    isRefreshing: Boolean = false,
+    onRefresh: (() -> Unit)? = null
+) {
     val snapshot by viewModel.dashboard.collectAsStateWithLifecycle()
     val hw by viewModel.hardware.collectAsStateWithLifecycle()
     val sys by viewModel.system.collectAsStateWithLifecycle()
@@ -174,11 +181,16 @@ fun DashboardScreen(viewModel: DeviceViewModel) {
 
     var showOsDialog by remember { mutableStateOf(false) }
 
-    LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
+    PullToRefreshBox(
+        isRefreshing = isRefreshing,
+        onRefresh = { onRefresh?.invoke() },
+        modifier = Modifier.fillMaxSize()
     ) {
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
         // 1. Hero Device Identity Card (clickable for OS details)
         item {
             Surface(
@@ -471,6 +483,7 @@ fun DashboardScreen(viewModel: DeviceViewModel) {
                 }
             }
         }
+    }
     }
 
     if (showOsDialog) {

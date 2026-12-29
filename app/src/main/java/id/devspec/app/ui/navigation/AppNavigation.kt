@@ -15,6 +15,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
@@ -28,6 +30,7 @@ import android.os.Build
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.NavType
@@ -42,6 +45,7 @@ import id.devspec.app.data.util.ThemePreferences
 import id.devspec.app.data.util.UpdateChecker
 import id.devspec.app.ui.components.UpdatePopupDialog
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import id.devspec.app.ui.screens.AppDetailScreen
 import id.devspec.app.ui.screens.AppsScreen
@@ -98,20 +102,39 @@ fun DevSpecNavHost(
 
     var availableUpdate by remember { mutableStateOf<AppUpdateInfo?>(null) }
     var updateDismissed by remember { mutableStateOf(false) }
+    var isCheckingUpdate by remember { mutableStateOf(false) }
     var hideTopBarForDetail by remember { mutableStateOf(false) }
+    val snackbarHostState = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
 
-    LaunchedEffect(Unit) {
-        val result = withContext(Dispatchers.IO) {
-            UpdateChecker.checkLatestRelease(
-                currentVersion = BuildConfig.VERSION_NAME,
-                supportedAbis = Build.SUPPORTED_ABIS.toList()
-            )
-        }
-        result.getOrNull()?.let { info ->
-            if (info.isUpdateAvailable) {
-                availableUpdate = info
+    fun checkForOtaUpdate(manual: Boolean) {
+        if (isCheckingUpdate) return
+        scope.launch {
+            if (manual) isCheckingUpdate = true
+            val result = withContext(Dispatchers.IO) {
+                UpdateChecker.checkLatestRelease(
+                    currentVersion = BuildConfig.VERSION_NAME,
+                    supportedAbis = Build.SUPPORTED_ABIS.toList()
+                )
+            }
+            if (manual) isCheckingUpdate = false
+            result.onSuccess { info ->
+                if (info.isUpdateAvailable) {
+                    availableUpdate = info
+                    updateDismissed = false
+                } else if (manual) {
+                    snackbarHostState.showSnackbar("Sudah versi terbaru (v${BuildConfig.VERSION_NAME})")
+                }
+            }.onFailure {
+                if (manual) {
+                    snackbarHostState.showSnackbar("Gagal memeriksa update OTA")
+                }
             }
         }
+    }
+
+    LaunchedEffect(Unit) {
+        checkForOtaUpdate(manual = false)
     }
 
     val pendingUpdate = availableUpdate
@@ -124,6 +147,7 @@ fun DevSpecNavHost(
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
+        snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             if (!isAppDetail && !hideTopBarForDetail) {
                 TopAppBar(
@@ -178,7 +202,16 @@ fun DevSpecNavHost(
             startDestination = DevSpecRoute.DASHBOARD.route,
             modifier = Modifier.padding(innerPadding)
         ) {
-            composable(DevSpecRoute.DASHBOARD.route) { DashboardScreen(viewModel) }
+            composable(DevSpecRoute.DASHBOARD.route) {
+                DashboardScreen(
+                    viewModel = viewModel,
+                    isRefreshing = isCheckingUpdate,
+                    onRefresh = {
+                        viewModel.refreshStaticInfo()
+                        checkForOtaUpdate(manual = true)
+                    }
+                )
+            }
             composable(DevSpecRoute.HARDWARE.route) { HardwareScreen(viewModel) }
             composable(DevSpecRoute.SYSTEM.route) { SystemScreen(viewModel) }
             composable(DevSpecRoute.BATTERY.route) {
