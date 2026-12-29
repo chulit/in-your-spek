@@ -68,7 +68,12 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import id.devspec.app.data.model.AppItem
+import id.devspec.app.data.model.BatteryInfo
 import id.devspec.app.data.model.CpuCoreInfo
+import id.devspec.app.data.model.DashboardSnapshot
+import id.devspec.app.data.model.HardwareInfo
+import id.devspec.app.data.model.NetworkInfo
 import id.devspec.app.data.model.SystemInfo
 import id.devspec.app.data.util.BrandInfo
 import id.devspec.app.data.util.DeviceFormatters
@@ -180,6 +185,7 @@ fun DashboardScreen(
     }
 
     var showOsDialog by remember { mutableStateOf(false) }
+    var activeCardDetail by remember { mutableStateOf<DashboardCardDetail?>(null) }
 
     PullToRefreshBox(
         isRefreshing = isRefreshing,
@@ -352,7 +358,8 @@ fun DashboardScreen(
                         status = data.batteryStatus,
                         subtitle = batRemText,
                         accent = batteryAccent,
-                        modifier = Modifier.weight(1f)
+                        modifier = Modifier.weight(1f),
+                        onClick = { activeCardDetail = DashboardCardDetail.BATTERY }
                     )
                     DashNetworkTile(
                         transport = net?.transportType ?: "Offline",
@@ -365,7 +372,8 @@ fun DashboardScreen(
                         },
                         activeBars = activeNetBars,
                         accent = if (net?.isConnected == true) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
-                        modifier = Modifier.weight(1f)
+                        modifier = Modifier.weight(1f),
+                        onClick = { activeCardDetail = DashboardCardDetail.NETWORK }
                     )
                 }
 
@@ -379,13 +387,15 @@ fun DashboardScreen(
                         userCount = userApps,
                         systemCount = sysApps,
                         accent = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.weight(1f)
+                        modifier = Modifier.weight(1f),
+                        onClick = { activeCardDetail = DashboardCardDetail.APPS }
                     )
                     DashDisplayTile(
                         gpuName = gpuLabel,
                         resolutionText = displayLabel,
                         accent = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.weight(1f)
+                        modifier = Modifier.weight(1f),
+                        onClick = { activeCardDetail = DashboardCardDetail.DISPLAY }
                     )
                 }
 
@@ -401,7 +411,8 @@ fun DashboardScreen(
                         primaryLine = "${DeviceFormatters.formatBytes(data.ramUsedBytes)} used",
                         secondaryLine = "${DeviceFormatters.formatBytes(data.ramTotalBytes)} total",
                         accent = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.weight(1f)
+                        modifier = Modifier.weight(1f),
+                        onClick = { activeCardDetail = DashboardCardDetail.RAM }
                     )
                     DashRingTile(
                         title = "Storage",
@@ -410,7 +421,8 @@ fun DashboardScreen(
                         primaryLine = "${DeviceFormatters.formatBytes(data.storageUsedBytes)} used",
                         secondaryLine = "${DeviceFormatters.formatBytes(data.storageTotalBytes)} total",
                         accent = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.weight(1f)
+                        modifier = Modifier.weight(1f),
+                        onClick = { activeCardDetail = DashboardCardDetail.STORAGE }
                     )
                 }
             }
@@ -492,6 +504,19 @@ fun DashboardScreen(
             androidCodename = androidCodename,
             deviceTitle = brandStyle.displayTitle,
             onDismiss = { showOsDialog = false }
+        )
+    }
+
+    val selectedCard = activeCardDetail
+    if (selectedCard != null) {
+        DashboardQuickDetailDialog(
+            card = selectedCard,
+            data = data,
+            bat = bat,
+            net = net,
+            hw = hw,
+            apps = apps,
+            onDismiss = { activeCardDetail = null }
         )
     }
 }
@@ -828,10 +853,13 @@ private fun DashBatteryTile(
     status: String,
     subtitle: String,
     accent: Color,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit = {}
 ) {
     Surface(
-        modifier = modifier,
+        modifier = modifier
+            .clip(RoundedCornerShape(20.dp))
+            .clickable(role = Role.Button, onClick = onClick),
         shape = RoundedCornerShape(20.dp),
         color = MaterialTheme.colorScheme.surface,
         tonalElevation = 1.dp
@@ -921,11 +949,14 @@ private fun DashNetworkTile(
     detailText: String,
     activeBars: Int,
     accent: Color,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit = {}
 ) {
     val track = MaterialTheme.colorScheme.surfaceVariant
     Surface(
-        modifier = modifier,
+        modifier = modifier
+            .clip(RoundedCornerShape(20.dp))
+            .clickable(role = Role.Button, onClick = onClick),
         shape = RoundedCornerShape(20.dp),
         color = MaterialTheme.colorScheme.surface,
         tonalElevation = 1.dp
@@ -995,10 +1026,13 @@ private fun DashAppsTile(
     userCount: Int,
     systemCount: Int,
     accent: Color,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit = {}
 ) {
     Surface(
-        modifier = modifier,
+        modifier = modifier
+            .clip(RoundedCornerShape(20.dp))
+            .clickable(role = Role.Button, onClick = onClick),
         shape = RoundedCornerShape(20.dp),
         color = MaterialTheme.colorScheme.surface,
         tonalElevation = 1.dp
@@ -1058,10 +1092,13 @@ private fun DashDisplayTile(
     gpuName: String,
     resolutionText: String,
     accent: Color,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit = {}
 ) {
     Surface(
-        modifier = modifier,
+        modifier = modifier
+            .clip(RoundedCornerShape(20.dp))
+            .clickable(role = Role.Button, onClick = onClick),
         shape = RoundedCornerShape(20.dp),
         color = MaterialTheme.colorScheme.surface,
         tonalElevation = 1.dp
@@ -1124,11 +1161,14 @@ private fun DashRingTile(
     primaryLine: String,
     secondaryLine: String,
     accent: Color,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit = {}
 ) {
     val track = MaterialTheme.colorScheme.surfaceVariant
     Surface(
-        modifier = modifier,
+        modifier = modifier
+            .clip(RoundedCornerShape(20.dp))
+            .clickable(role = Role.Button, onClick = onClick),
         shape = RoundedCornerShape(20.dp),
         color = MaterialTheme.colorScheme.surface,
         tonalElevation = 1.dp
@@ -1264,6 +1304,145 @@ private fun DashboardOsDetailDialog(
                     modifier = Modifier.align(Alignment.End)
                 ) {
                     Text("Close", fontWeight = FontWeight.SemiBold)
+                }
+            }
+        }
+    }
+}
+
+private enum class DashboardCardDetail(val title: String) {
+    BATTERY("Battery"),
+    NETWORK("Network"),
+    APPS("Apps"),
+    DISPLAY("Display"),
+    RAM("RAM"),
+    STORAGE("Storage")
+}
+
+@Composable
+private fun DashboardQuickDetailDialog(
+    card: DashboardCardDetail,
+    data: DashboardSnapshot,
+    bat: BatteryInfo?,
+    net: NetworkInfo?,
+    hw: HardwareInfo?,
+    apps: List<AppItem>,
+    onDismiss: () -> Unit
+) {
+    val accent = MaterialTheme.colorScheme.primary
+
+    val rows: List<Pair<String, String>> = when (card) {
+        DashboardCardDetail.BATTERY -> buildList {
+            add("Level" to "${data.batteryLevel}%")
+            add("Status" to data.batteryStatus)
+            add("Temperature" to String.format(Locale.US, "%.1f °C", data.batteryTempC))
+            bat?.let { b ->
+                add("Voltage" to "${b.voltageMv} mV")
+                b.currentMa?.let { add("Current" to String.format(Locale.US, "%.0f mA", it)) }
+                b.powerWatts?.let { add("Power" to String.format(Locale.US, "%.2f W", it)) }
+                add("Health" to b.health)
+                add("Source" to b.plugged)
+                b.cycleCount?.let { add("Cycles" to "$it") }
+                b.capacityEstimateMah?.let { add("Capacity" to "$it mAh") }
+            }
+        }
+        DashboardCardDetail.NETWORK -> buildList {
+            add("Status" to if (net?.isConnected == true) "Connected" else "Offline")
+            add("Type" to (net?.transportType ?: "—"))
+            net?.wifiSsid?.takeIf { it.isNotBlank() }?.let { add("SSID" to it) }
+            net?.operatorName?.takeIf { it.isNotBlank() }?.let { add("Operator" to it) }
+            net?.wifiLinkSpeedMbps?.let { add("Link speed" to "$it Mbps") }
+            net?.wifiRssiDbm?.let { rssi ->
+                val pct = ((rssi + 100) * 2).coerceIn(0, 100)
+                add("Signal" to "$pct% ($rssi dBm)")
+            }
+            net?.wifiFrequencyMhz?.let { add("Frequency" to "$it MHz") }
+            net?.wifiChannel?.let { add("Channel" to "$it") }
+            net?.ipv4Addresses?.firstOrNull()?.let { add("IPv4" to it) }
+        }
+        DashboardCardDetail.APPS -> {
+            val userCount = apps.count { !it.isSystemApp }
+            val sysCount = (apps.size - userCount).coerceAtLeast(0)
+            val userPct = if (apps.isNotEmpty()) (userCount * 100 / apps.size) else 0
+            listOf(
+                "Total" to "${apps.size}",
+                "User apps" to "$userCount ($userPct%)",
+                "System apps" to "$sysCount (${if (apps.isNotEmpty()) 100 - userPct else 0}%)"
+            )
+        }
+        DashboardCardDetail.DISPLAY -> buildList {
+            val socSpec = SocDatabase.lookup(data.socName, hw?.hardwareBoard)
+            val gpu = socSpec?.gpu ?: hw?.glInfo ?: "—"
+            add("GPU" to gpu)
+            hw?.let { h ->
+                add("Resolution" to h.displayResolution.removeSuffix(" px"))
+                add("Refresh rate" to "${h.displayRefreshRateHz.toInt()} Hz")
+                add("Density" to "${h.displayDensityDpi} dpi")
+                if (h.displaySizeInches > 0f) {
+                    add("Size" to String.format(Locale.US, "%.2f in", h.displaySizeInches))
+                }
+            }
+        }
+        DashboardCardDetail.RAM -> {
+            val free = (data.ramTotalBytes - data.ramUsedBytes).coerceAtLeast(0L)
+            val pct = if (data.ramTotalBytes > 0L) ((data.ramUsedBytes * 100) / data.ramTotalBytes) else 0L
+            listOf(
+                "Usage" to "$pct%",
+                "Used" to DeviceFormatters.formatBytes(data.ramUsedBytes),
+                "Free" to DeviceFormatters.formatBytes(free),
+                "Total" to DeviceFormatters.formatBytes(data.ramTotalBytes)
+            )
+        }
+        DashboardCardDetail.STORAGE -> {
+            val free = (data.storageTotalBytes - data.storageUsedBytes).coerceAtLeast(0L)
+            val pct = if (data.storageTotalBytes > 0L) ((data.storageUsedBytes * 100) / data.storageTotalBytes) else 0L
+            listOf(
+                "Usage" to "$pct%",
+                "Used" to DeviceFormatters.formatBytes(data.storageUsedBytes),
+                "Free" to DeviceFormatters.formatBytes(free),
+                "Total" to DeviceFormatters.formatBytes(data.storageTotalBytes)
+            )
+        }
+    }
+
+    Dialog(onDismissRequest = onDismiss) {
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(24.dp),
+            color = MaterialTheme.colorScheme.surface,
+            tonalElevation = 2.dp
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp, vertical = 18.dp)
+            ) {
+                Text(
+                    text = card.title,
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    color = accent
+                )
+                Spacer(modifier = Modifier.height(10.dp))
+                HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant)
+                Spacer(modifier = Modifier.height(4.dp))
+
+                rows.forEachIndexed { idx, (label, value) ->
+                    DataRow(
+                        label = label,
+                        value = value,
+                        showDivider = idx != rows.lastIndex
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(8.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End
+                ) {
+                    TextButton(onClick = onDismiss) {
+                        Text("Close", fontWeight = FontWeight.SemiBold)
+                    }
                 }
             }
         }

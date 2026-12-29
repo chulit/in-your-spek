@@ -347,6 +347,7 @@ private fun CameraDetailDialog(
     val accent = MaterialTheme.colorScheme.primary
     val title = cam.displayLabel.ifBlank { "${cam.facing} camera" }
 
+    val maxDialogHeight = (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp * 0.82f).dp
     Dialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false)
@@ -354,7 +355,8 @@ private fun CameraDetailDialog(
         Surface(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 28.dp),
+                .heightIn(max = maxDialogHeight)
+                .padding(horizontal = 16.dp, vertical = 16.dp),
             shape = RoundedCornerShape(24.dp),
             color = MaterialTheme.colorScheme.surface,
             tonalElevation = 2.dp
