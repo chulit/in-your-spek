@@ -1,5 +1,7 @@
 package id.devspec.app.ui.screens
 
+import android.app.DatePickerDialog
+import android.app.TimePickerDialog
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -42,18 +44,21 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -76,6 +81,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -94,6 +100,7 @@ import id.devspec.app.ui.viewmodel.DeviceViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
+import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 import kotlin.math.roundToInt
@@ -231,6 +238,17 @@ fun BatteryMonitorScreen(viewModel: DeviceViewModel) {
     }
 }
 
+private enum class StatsFilterMode(val label: String, val chipLabel: String) {
+    CONTINUOUS("Continuous", "Continuous"),
+    SINCE_LAST_FULL("Since last full charge", "Since full"),
+    SINCE_UNPLUGGED("Since unplugged", "Unplugged"),
+    TODAY("Today", "Today"),
+    LAST_24H("Last 24 hours", "Last 24h"),
+    LAST_7D("Last 7 days", "Last 7d"),
+    SINCE_NOW("Since now", "Since now"),
+    CUSTOM("Since a date and time…", "Custom")
+}
+
 @Composable
 private fun MonitorOverviewTab(
     info: BatteryInfo,
@@ -242,25 +260,121 @@ private fun MonitorOverviewTab(
     onStartMonitor: () -> Unit,
     onFixOptimization: () -> Unit
 ) {
+    val context = LocalContext.current
     val accent = MaterialTheme.colorScheme.primary
+    val prefs = remember { context.getSharedPreferences("devspec_battery_monitor", Context.MODE_PRIVATE) }
     var bannerDismissed by remember { mutableStateOf(false) }
-    var sinceLastChargeOnly by remember { mutableStateOf(false) }
+    var showStatsDialog by remember { mutableStateOf(false) }
+
+    var filterMode by remember {
+        val saved = prefs.getString("stats_filter_mode", StatsFilterMode.CONTINUOUS.name)
+        mutableStateOf(runCatching { StatsFilterMode.valueOf(saved ?: "") }.getOrDefault(StatsFilterMode.CONTINUOUS))
+    }
+    var customAnchorMs by remember {
+        mutableLongStateOf(prefs.getLong("stats_custom_anchor_ms", 0L))
+    }
 
     val allSamples = summary?.samples.orEmpty()
     val lastChargeEndMs = summary?.lastChargeSession?.endTimeMs
-    val scopedSamples = remember(allSamples, sinceLastChargeOnly, lastChargeEndMs) {
-        if (sinceLastChargeOnly && lastChargeEndMs != null) {
-            allSamples.filter { it.timestampMs >= lastChargeEndMs }
-        } else {
-            allSamples
+    val lastFullChargeEndMs = remember(summary, allSamples) {
+        summary?.chargingSessions?.firstOrNull { it.endLevel >= 95 }?.endTimeMs
+            ?: allSamples.lastOrNull { it.isCharging && it.level >= 95 }?.timestampMs
+            ?: lastChargeEndMs
+    }
+    val lastUnpluggedMs = remember(allSamples, lastChargeEndMs) {
+        allSamples.lastOrNull { it.isCharging }?.timestampMs ?: lastChargeEndMs
+    }
+
+    val filterStartMs = remember(filterMode, customAnchorMs, lastFullChargeEndMs, lastUnpluggedMs) {
+        val now = System.currentTimeMillis()
+        when (filterMode) {
+            StatsFilterMode.CONTINUOUS -> 0L
+            StatsFilterMode.SINCE_LAST_FULL -> lastFullChargeEndMs ?: 0L
+            StatsFilterMode.SINCE_UNPLUGGED -> lastUnpluggedMs ?: 0L
+            StatsFilterMode.TODAY -> Calendar.getInstance().apply {
+                timeInMillis = now
+                set(Calendar.HOUR_OF_DAY, 0)
+                set(Calendar.MINUTE, 0)
+                set(Calendar.SECOND, 0)
+                set(Calendar.MILLISECOND, 0)
+            }.timeInMillis
+            StatsFilterMode.LAST_24H -> now - 24L * 60L * 60L * 1000L
+            StatsFilterMode.LAST_7D -> now - 7L * 24L * 60L * 60L * 1000L
+            StatsFilterMode.SINCE_NOW, StatsFilterMode.CUSTOM -> customAnchorMs
         }
     }
-    val scopedSummary = remember(scopedSamples, sinceLastChargeOnly) {
-        if (sinceLastChargeOnly && scopedSamples.size >= 2) {
+
+    val scopedSamples = remember(allSamples, filterMode, filterStartMs) {
+        if (filterMode == StatsFilterMode.CONTINUOUS || filterStartMs <= 0L) {
+            allSamples
+        } else {
+            allSamples.filter { it.timestampMs >= filterStartMs }
+        }
+    }
+    val scopedSummary = remember(scopedSamples, filterMode) {
+        if (filterMode != StatsFilterMode.CONTINUOUS) {
             id.devspec.app.data.datasource.BatteryHistoryDb.computeSummary(scopedSamples)
         } else {
             summary
         }
+    }
+
+    if (showStatsDialog) {
+        ShowStatsDialog(
+            selectedMode = filterMode,
+            onDismiss = { showStatsDialog = false },
+            onSelect = { mode ->
+                if (mode == StatsFilterMode.SINCE_NOW) {
+                    val now = System.currentTimeMillis()
+                    filterMode = mode
+                    customAnchorMs = now
+                    prefs.edit()
+                        .putString("stats_filter_mode", mode.name)
+                        .putLong("stats_custom_anchor_ms", now)
+                        .apply()
+                    showStatsDialog = false
+                } else if (mode == StatsFilterMode.CUSTOM) {
+                    showStatsDialog = false
+                    val cal = Calendar.getInstance().apply {
+                        if (customAnchorMs > 0L) timeInMillis = customAnchorMs
+                    }
+                    DatePickerDialog(
+                        context,
+                        { _, year, month, day ->
+                            cal.set(Calendar.YEAR, year)
+                            cal.set(Calendar.MONTH, month)
+                            cal.set(Calendar.DAY_OF_MONTH, day)
+                            TimePickerDialog(
+                                context,
+                                { _, hour, minute ->
+                                    cal.set(Calendar.HOUR_OF_DAY, hour)
+                                    cal.set(Calendar.MINUTE, minute)
+                                    cal.set(Calendar.SECOND, 0)
+                                    cal.set(Calendar.MILLISECOND, 0)
+                                    val picked = cal.timeInMillis
+                                    filterMode = StatsFilterMode.CUSTOM
+                                    customAnchorMs = picked
+                                    prefs.edit()
+                                        .putString("stats_filter_mode", StatsFilterMode.CUSTOM.name)
+                                        .putLong("stats_custom_anchor_ms", picked)
+                                        .apply()
+                                },
+                                cal.get(Calendar.HOUR_OF_DAY),
+                                cal.get(Calendar.MINUTE),
+                                true
+                            ).show()
+                        },
+                        cal.get(Calendar.YEAR),
+                        cal.get(Calendar.MONTH),
+                        cal.get(Calendar.DAY_OF_MONTH)
+                    ).show()
+                } else {
+                    filterMode = mode
+                    prefs.edit().putString("stats_filter_mode", mode.name).apply()
+                    showStatsDialog = false
+                }
+            }
+        )
     }
 
     val drainRate = scopedSummary?.drainPerHourPercent
@@ -453,10 +567,10 @@ private fun MonitorOverviewTab(
                             color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f),
                             modifier = Modifier
                                 .clip(RoundedCornerShape(999.dp))
-                                .clickable { sinceLastChargeOnly = !sinceLastChargeOnly }
+                                .clickable { showStatsDialog = true }
                         ) {
                             Text(
-                                text = if (sinceLastChargeOnly) "Since charge ▾" else "Continuous ▾",
+                                text = "${filterMode.chipLabel} ▾",
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.Medium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -784,6 +898,66 @@ private fun MonitorOverviewTab(
         }
 
         item { Spacer(modifier = Modifier.height(8.dp)) }
+    }
+}
+
+@Composable
+private fun ShowStatsDialog(
+    selectedMode: StatsFilterMode,
+    onDismiss: () -> Unit,
+    onSelect: (StatsFilterMode) -> Unit
+) {
+    Dialog(onDismissRequest = onDismiss) {
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(24.dp),
+            color = MaterialTheme.colorScheme.surface,
+            tonalElevation = 2.dp
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp, vertical = 20.dp)
+            ) {
+                Text(
+                    text = "Show stats",
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Medium,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Spacer(modifier = Modifier.height(10.dp))
+                StatsFilterMode.entries.forEach { mode ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .clickable { onSelect(mode) }
+                            .padding(vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        RadioButton(
+                            selected = mode == selectedMode,
+                            onClick = { onSelect(mode) }
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = mode.label,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                    }
+                }
+                Spacer(modifier = Modifier.height(8.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End
+                ) {
+                    TextButton(onClick = onDismiss) {
+                        Text("Cancel")
+                    }
+                }
+            }
+        }
     }
 }
 
