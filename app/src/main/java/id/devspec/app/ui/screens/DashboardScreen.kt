@@ -77,7 +77,12 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import id.devspec.app.data.model.AppItem
 import id.devspec.app.data.model.BatteryInfo
 import id.devspec.app.data.model.CpuCoreInfo
+import android.provider.Settings
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.ui.platform.LocalConfiguration
 import id.devspec.app.data.model.DashboardSnapshot
+import id.devspec.app.data.model.HardwareExtendedDetails
 import id.devspec.app.data.model.HardwareInfo
 import id.devspec.app.data.model.NetworkInfo
 import id.devspec.app.data.model.SystemInfo
@@ -91,6 +96,8 @@ import id.devspec.app.ui.components.BrandLogoBadge
 import id.devspec.app.ui.components.DataRow
 import id.devspec.app.ui.components.StateTag
 import id.devspec.app.ui.viewmodel.DeviceViewModel
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -102,6 +109,7 @@ fun DashboardScreen(
 ) {
     val snapshot by viewModel.dashboard.collectAsStateWithLifecycle()
     val hw by viewModel.hardware.collectAsStateWithLifecycle()
+    val hwDetails by viewModel.hardwareDetails.collectAsStateWithLifecycle()
     val sys by viewModel.system.collectAsStateWithLifecycle()
     val bat by viewModel.battery.collectAsStateWithLifecycle()
     val net by viewModel.network.collectAsStateWithLifecycle()
@@ -521,6 +529,7 @@ fun DashboardScreen(
             bat = bat,
             net = net,
             hw = hw,
+            hwDetails = hwDetails,
             apps = apps,
             onDismiss = { activeCardDetail = null }
         )
@@ -1332,14 +1341,38 @@ private fun DashboardQuickDetailDialog(
     bat: BatteryInfo?,
     net: NetworkInfo?,
     hw: HardwareInfo?,
+    hwDetails: HardwareExtendedDetails?,
     apps: List<AppItem>,
     onDismiss: () -> Unit
 ) {
+    val context = LocalContext.current
     val accent = MaterialTheme.colorScheme.primary
     val containerTint = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f)
     val onContainer = MaterialTheme.colorScheme.onPrimaryContainer
     val trackColor = MaterialTheme.colorScheme.surfaceVariant
-    val tileColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
+    val tileColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.52f)
+    val maxDialogHeight = (LocalConfiguration.current.screenHeightDp * 0.84f).dp
+
+    // Live 7-day app update/install counts from PackageManager (only queried when APPS popup opens)
+    var apps7d by remember(card) { mutableStateOf<Pair<Int, Int>?>(null) }
+    LaunchedEffect(card) {
+        if (card == DashboardCardDetail.APPS) {
+            apps7d = withContext(Dispatchers.IO) {
+                runCatching {
+                    val pm = context.packageManager
+                    val sevenDaysAgo = System.currentTimeMillis() - 7L * 24L * 60L * 60L * 1000L
+                    val pkgs = pm.getInstalledPackages(0)
+                    var updated = 0
+                    var installed = 0
+                    for (p in pkgs) {
+                        if (p.firstInstallTime >= sevenDaysAgo) installed++
+                        else if (p.lastUpdateTime >= sevenDaysAgo) updated++
+                    }
+                    updated to installed
+                }.getOrNull()
+            }
+        }
+    }
 
     val headerIcon = when (card) {
         DashboardCardDetail.BATTERY -> Icons.Rounded.BatteryChargingFull
@@ -1349,36 +1382,41 @@ private fun DashboardQuickDetailDialog(
         DashboardCardDetail.RAM -> Icons.Rounded.Memory
         DashboardCardDetail.STORAGE -> Icons.Rounded.Storage
     }
-    val statusBadge = when (card) {
-        DashboardCardDetail.BATTERY -> data.batteryStatus
-        DashboardCardDetail.NETWORK -> if (net?.isConnected == true) "Connected" else "Offline"
-        DashboardCardDetail.APPS -> "${apps.size} total"
-        DashboardCardDetail.DISPLAY -> hw?.let { "${it.displayRefreshRateHz.toInt()} Hz" } ?: "—"
-        DashboardCardDetail.RAM -> {
-            val pct = if (data.ramTotalBytes > 0L) ((data.ramUsedBytes * 100) / data.ramTotalBytes) else 0L
-            "$pct% used"
-        }
-        DashboardCardDetail.STORAGE -> {
-            val pct = if (data.storageTotalBytes > 0L) ((data.storageUsedBytes * 100) / data.storageTotalBytes) else 0L
-            "$pct% used"
+    val headerTitle = when (card) {
+        DashboardCardDetail.APPS -> "Installed apps"
+        DashboardCardDetail.RAM -> "Memory"
+        else -> card.title
+    }
+    val settingsIntent = remember(card) {
+        when (card) {
+            DashboardCardDetail.BATTERY -> Intent(Intent.ACTION_POWER_USAGE_SUMMARY)
+            DashboardCardDetail.NETWORK -> Intent(Settings.ACTION_WIRELESS_SETTINGS)
+            DashboardCardDetail.APPS -> Intent(Settings.ACTION_APPLICATION_SETTINGS)
+            DashboardCardDetail.DISPLAY -> Intent(Settings.ACTION_DISPLAY_SETTINGS)
+            DashboardCardDetail.RAM -> Intent(Settings.ACTION_DEVICE_INFO_SETTINGS)
+            DashboardCardDetail.STORAGE -> Intent(Settings.ACTION_INTERNAL_STORAGE_SETTINGS)
         }
     }
 
-    Dialog(onDismissRequest = onDismiss) {
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
         Surface(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(max = maxDialogHeight)
+                .padding(horizontal = 16.dp, vertical = 16.dp),
             shape = RoundedCornerShape(26.dp),
             color = MaterialTheme.colorScheme.surface,
             tonalElevation = 2.dp
         ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 20.dp, vertical = 20.dp)
-            ) {
-                // Header: Icon chip + Title + Status pill
+            Column(modifier = Modifier.fillMaxWidth()) {
+                // Header: Icon chip + Title
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 14.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Box(
@@ -1397,384 +1435,392 @@ private fun DashboardQuickDetailDialog(
                     }
                     Spacer(modifier = Modifier.width(12.dp))
                     Text(
-                        text = card.title,
+                        text = headerTitle,
                         style = MaterialTheme.typography.titleLarge,
                         fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onSurface,
+                        color = accent,
                         modifier = Modifier.weight(1f)
                     )
-                    Surface(
-                        shape = RoundedCornerShape(10.dp),
-                        color = containerTint
-                    ) {
-                        Text(
-                            text = statusBadge,
-                            style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
-                            fontWeight = FontWeight.SemiBold,
-                            color = onContainer,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
-                        )
-                    }
                 }
 
-                Spacer(modifier = Modifier.height(16.dp))
-
-                // Bespoke visual centerpiece per card
-                when (card) {
-                    DashboardCardDetail.BATTERY -> {
-                        val levelFrac = (data.batteryLevel / 100f).coerceIn(0f, 1f)
-                        val animFill by animateFloatAsState(targetValue = levelFrac, label = "dlg_bat_fill")
-                        Surface(
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(18.dp),
-                            color = tileColor
-                        ) {
-                            Column(modifier = Modifier.padding(14.dp)) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Text(
-                                        text = "${data.batteryLevel}%",
-                                        style = MaterialTheme.typography.displaySmall.copy(fontFeatureSettings = "tnum"),
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = accent
-                                    )
-                                    Spacer(modifier = Modifier.width(14.dp))
-                                    Canvas(
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .height(28.dp)
-                                    ) {
-                                        val capW = 6.dp.toPx()
-                                        val bodyW = size.width - capW - 4.dp.toPx()
-                                        drawRoundRect(
-                                            color = accent.copy(alpha = 0.2f),
-                                            topLeft = Offset.Zero,
-                                            size = androidx.compose.ui.geometry.Size(bodyW, size.height),
-                                            cornerRadius = androidx.compose.ui.geometry.CornerRadius(9.dp.toPx())
-                                        )
-                                        drawRoundRect(
-                                            color = accent,
-                                            topLeft = Offset(3.dp.toPx(), 3.dp.toPx()),
-                                            size = androidx.compose.ui.geometry.Size(
-                                                ((bodyW - 6.dp.toPx()) * animFill).coerceAtLeast(8.dp.toPx()),
-                                                size.height - 6.dp.toPx()
-                                            ),
-                                            cornerRadius = androidx.compose.ui.geometry.CornerRadius(6.dp.toPx())
-                                        )
-                                        drawRoundRect(
-                                            color = accent.copy(alpha = 0.55f),
-                                            topLeft = Offset(bodyW + 3.dp.toPx(), size.height * 0.28f),
-                                            size = androidx.compose.ui.geometry.Size(capW * 0.7f, size.height * 0.44f),
-                                            cornerRadius = androidx.compose.ui.geometry.CornerRadius(3.dp.toPx())
-                                        )
-                                    }
-                                }
-                                Spacer(modifier = Modifier.height(12.dp))
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                ) {
-                                    PopupMiniTile("Temp", String.format(Locale.US, "%.1f°C", data.batteryTempC), Modifier.weight(1f))
-                                    PopupMiniTile("Voltage", bat?.let { "${it.voltageMv} mV" } ?: "—", Modifier.weight(1f))
-                                    PopupMiniTile("Power", bat?.powerWatts?.let { String.format(Locale.US, "%.1f W", it) } ?: "—", Modifier.weight(1f))
-                                }
-                            }
-                        }
-                        Spacer(modifier = Modifier.height(8.dp))
-                        DataRow("Health", bat?.health ?: "—")
-                        DataRow("Source", bat?.plugged ?: "—")
-                        if (bat?.cycleCount != null) DataRow("Cycles", "${bat.cycleCount}")
-                        bat?.capacityEstimateMah?.let { DataRow("Capacity", "$it mAh", showDivider = false) }
-                    }
-
-                    DashboardCardDetail.NETWORK -> {
-                        val rssi = net?.wifiRssiDbm
-                        val signalPct = rssi?.let { ((it + 100) * 2).coerceIn(0, 100) }
-                        val activeBars = when {
-                            net?.isConnected != true -> 0
-                            signalPct == null -> 4
-                            signalPct >= 80 -> 5
-                            signalPct >= 60 -> 4
-                            signalPct >= 40 -> 3
-                            signalPct >= 20 -> 2
-                            else -> 1
-                        }
-                        Surface(
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(18.dp),
-                            color = tileColor
-                        ) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(14.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Canvas(modifier = Modifier.size(width = 48.dp, height = 38.dp)) {
-                                    val bars = 5
-                                    val gap = 4.dp.toPx()
-                                    val barW = (size.width - gap * (bars - 1)) / bars
-                                    for (i in 0 until bars) {
-                                        val hFrac = 0.28f + (i / (bars - 1f)) * 0.72f
-                                        val bh = size.height * hFrac
-                                        drawRoundRect(
-                                            color = if (i < activeBars) accent else trackColor,
-                                            topLeft = Offset(i * (barW + gap), size.height - bh),
-                                            size = androidx.compose.ui.geometry.Size(barW, bh),
-                                            cornerRadius = androidx.compose.ui.geometry.CornerRadius(3.dp.toPx())
-                                        )
-                                    }
-                                }
-                                Spacer(modifier = Modifier.width(14.dp))
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = net?.wifiLinkSpeedMbps?.let { "$it Mbps" }
-                                            ?: net?.transportType ?: "Offline",
-                                        style = MaterialTheme.typography.headlineSmall.copy(fontFeatureSettings = "tnum"),
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = MaterialTheme.colorScheme.onSurface
-                                    )
-                                    Text(
-                                        text = net?.wifiSsid?.takeIf { it.isNotBlank() }
-                                            ?: net?.operatorName?.takeIf { it.isNotBlank() }
-                                            ?: (net?.transportType ?: "No connection"),
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
-                            }
-                        }
-                        Spacer(modifier = Modifier.height(10.dp))
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            PopupMiniTile(
-                                "Signal",
-                                if (signalPct != null && rssi != null) "$signalPct% · $rssi dBm" else "—",
-                                Modifier.weight(1f)
-                            )
-                            PopupMiniTile(
-                                "Band",
-                                net?.wifiFrequencyMhz?.let { "$it MHz" } ?: "—",
-                                Modifier.weight(1f)
-                            )
-                        }
-                        Spacer(modifier = Modifier.height(8.dp))
-                        net?.wifiChannel?.let { DataRow("Channel", "$it") }
-                        net?.ipv4Addresses?.firstOrNull()?.let { DataRow("IPv4", it, monospace = true, showDivider = false) }
-                    }
-
-                    DashboardCardDetail.APPS -> {
-                        val userCount = apps.count { !it.isSystemApp }
-                        val sysCount = (apps.size - userCount).coerceAtLeast(0)
-                        val userFrac = if (apps.isNotEmpty()) userCount.toFloat() / apps.size else 0f
-                        val userPct = (userFrac * 100).toInt()
-                        val sysPct = if (apps.isNotEmpty()) 100 - userPct else 0
-
-                        Surface(
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(18.dp),
-                            color = tileColor
-                        ) {
-                            Column(modifier = Modifier.padding(14.dp)) {
-                                Row(
-                                    verticalAlignment = Alignment.Bottom,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                ) {
-                                    Text(
-                                        text = "${apps.size}",
-                                        style = MaterialTheme.typography.displaySmall.copy(fontFeatureSettings = "tnum"),
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = accent
-                                    )
-                                    Text(
-                                        text = "installed packages",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.padding(bottom = 8.dp)
-                                    )
-                                }
-                                Spacer(modifier = Modifier.height(10.dp))
-                                Canvas(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .height(12.dp)
-                                        .clip(RoundedCornerShape(6.dp))
-                                ) {
-                                    val userW = size.width * userFrac
-                                    drawRect(color = accent.copy(alpha = 0.25f))
-                                    if (userW > 0f) {
-                                        drawRoundRect(
-                                            color = accent,
-                                            size = androidx.compose.ui.geometry.Size(userW, size.height),
-                                            cornerRadius = androidx.compose.ui.geometry.CornerRadius(6.dp.toPx())
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                        Spacer(modifier = Modifier.height(10.dp))
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            PopupMiniTile("User apps", "$userCount  ($userPct%)", Modifier.weight(1f))
-                            PopupMiniTile("System apps", "$sysCount  ($sysPct%)", Modifier.weight(1f))
-                        }
-                    }
-
-                    DashboardCardDetail.DISPLAY -> {
-                        val socSpec = SocDatabase.lookup(data.socName, hw?.hardwareBoard)
-                        val gpu = socSpec?.gpu ?: hw?.glInfo ?: "—"
-                        val res = hw?.displayResolution?.removeSuffix(" px") ?: "—"
-                        Surface(
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(18.dp),
-                            color = tileColor
-                        ) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(14.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                // Mini phone bezel silhouette
-                                Box(
-                                    modifier = Modifier
-                                        .size(width = 38.dp, height = 66.dp)
-                                        .border(2.5.dp, accent, RoundedCornerShape(9.dp))
-                                        .background(accent.copy(alpha = 0.1f), RoundedCornerShape(9.dp)),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Text(
-                                        text = hw?.let { "${it.displayRefreshRateHz.toInt()}" } ?: "—",
-                                        style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
-                                        fontWeight = FontWeight.Bold,
-                                        color = accent
-                                    )
-                                }
-                                Spacer(modifier = Modifier.width(14.dp))
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = gpu,
-                                        style = MaterialTheme.typography.titleMedium,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = MaterialTheme.colorScheme.onSurface,
-                                        maxLines = 2,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                    Text(
-                                        text = res,
-                                        style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-                            }
-                        }
-                        Spacer(modifier = Modifier.height(10.dp))
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            PopupMiniTile("Density", hw?.let { "${it.displayDensityDpi} dpi" } ?: "—", Modifier.weight(1f))
-                            PopupMiniTile(
-                                "Size",
-                                hw?.displaySizeInches?.takeIf { it > 0f }?.let { String.format(Locale.US, "%.2f in", it) } ?: "—",
-                                Modifier.weight(1f)
-                            )
-                        }
-                    }
-
-                    DashboardCardDetail.RAM, DashboardCardDetail.STORAGE -> {
-                        val isRam = card == DashboardCardDetail.RAM
-                        val used = if (isRam) data.ramUsedBytes else data.storageUsedBytes
-                        val total = if (isRam) data.ramTotalBytes else data.storageTotalBytes
-                        val free = (total - used).coerceAtLeast(0L)
-                        val frac = if (total > 0L) (used.toFloat() / total).coerceIn(0f, 1f) else 0f
-                        val pct = (frac * 100).toInt()
-                        val animSweep by animateFloatAsState(targetValue = frac * 360f, label = "dlg_ring_sweep")
-
-                        Surface(
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(18.dp),
-                            color = tileColor
-                        ) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(14.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Box(
-                                    modifier = Modifier.size(72.dp),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Canvas(modifier = Modifier.fillMaxSize()) {
-                                        val stroke = 8.dp.toPx()
-                                        drawArc(
-                                            color = trackColor,
-                                            startAngle = 0f,
-                                            sweepAngle = 360f,
-                                            useCenter = false,
-                                            style = Stroke(width = stroke, cap = StrokeCap.Round)
-                                        )
-                                        drawArc(
-                                            color = accent,
-                                            startAngle = -90f,
-                                            sweepAngle = animSweep,
-                                            useCenter = false,
-                                            style = Stroke(width = stroke, cap = StrokeCap.Round)
-                                        )
-                                    }
-                                    Text(
-                                        text = "$pct%",
-                                        style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"),
-                                        fontWeight = FontWeight.Bold,
-                                        color = accent
-                                    )
-                                }
-                                Spacer(modifier = Modifier.width(16.dp))
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = DeviceFormatters.formatBytes(used),
-                                        style = MaterialTheme.typography.headlineSmall.copy(fontFeatureSettings = "tnum"),
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = MaterialTheme.colorScheme.onSurface
-                                    )
-                                    Text(
-                                        text = "used of ${DeviceFormatters.formatBytes(total)}",
-                                        style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-                            }
-                        }
-                        Spacer(modifier = Modifier.height(10.dp))
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            PopupMiniTile("Available", DeviceFormatters.formatBytes(free), Modifier.weight(1f))
-                            PopupMiniTile("Total", DeviceFormatters.formatBytes(total), Modifier.weight(1f))
-                        }
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(14.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.End
+                // Scrollable body
+                Column(
+                    modifier = Modifier
+                        .weight(1f, fill = false)
+                        .verticalScroll(rememberScrollState())
+                        .padding(horizontal = 20.dp)
                 ) {
+                    when (card) {
+                        DashboardCardDetail.APPS -> {
+                            val userCount = apps.count { !it.isSystemApp }
+                            val sysCount = (apps.size - userCount).coerceAtLeast(0)
+                            val userFrac = if (apps.isNotEmpty()) userCount.toFloat() / apps.size else 0f
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                PopupStatTile("User apps", "$userCount", null, Modifier.weight(1f))
+                                PopupStatTile("System apps", "$sysCount", null, Modifier.weight(1f))
+                                PopupStatTile("Total", "${apps.size}", null, Modifier.weight(1f), valueColor = accent)
+                            }
+                            Spacer(modifier = Modifier.height(12.dp))
+                            Canvas(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(10.dp)
+                                    .clip(RoundedCornerShape(5.dp))
+                            ) {
+                                drawRect(color = accent.copy(alpha = 0.2f))
+                                val uw = size.width * userFrac
+                                if (uw > 0f) {
+                                    drawRoundRect(
+                                        color = accent,
+                                        size = androidx.compose.ui.geometry.Size(uw, size.height),
+                                        cornerRadius = androidx.compose.ui.geometry.CornerRadius(5.dp.toPx())
+                                    )
+                                }
+                            }
+                            Spacer(modifier = Modifier.height(16.dp))
+                            PopupSectionLabel("Last 7 days", accent)
+                            Spacer(modifier = Modifier.height(4.dp))
+                            DataRow("Updated", apps7d?.first?.toString() ?: "—")
+                            DataRow("Installed", apps7d?.second?.toString() ?: "—", showDivider = false)
+                        }
+
+                        DashboardCardDetail.NETWORK -> {
+                            val rssi = net?.wifiRssiDbm
+                            val freqText = net?.wifiFrequencyMhz?.let {
+                                if (it >= 5925) "6 GHz" else if (it >= 4900) "5 GHz" else "2.4 GHz"
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                PopupStatTile(
+                                    label = "Connection",
+                                    value = net?.transportType ?: "Offline",
+                                    subtitle = net?.wifiSsid?.takeIf { it.isNotBlank() }
+                                        ?: net?.operatorName?.takeIf { it.isNotBlank() },
+                                    modifier = Modifier.weight(1f)
+                                )
+                                PopupStatTile(
+                                    label = "Standard",
+                                    value = net?.wifiStandard?.takeIf { it.isNotBlank() }
+                                        ?: if (net?.isConnected == true) "Active" else "—",
+                                    subtitle = freqText,
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+                            Spacer(modifier = Modifier.height(12.dp))
+                            DataRow("Signal strength", rssi?.let { "$it dBm" } ?: "—")
+                            DataRow("Link speed", net?.wifiLinkSpeedMbps?.let { "$it Mbps" } ?: "—")
+                            DataRow("IP address", net?.ipv4Addresses?.firstOrNull() ?: "—", monospace = true, showDivider = false)
+
+                            Spacer(modifier = Modifier.height(14.dp))
+                            PopupSectionLabel("Mobile", accent)
+                            Spacer(modifier = Modifier.height(4.dp))
+                            DataRow("Status", if (net?.mobileConnected == true) "Connected" else "Disconnected")
+                            DataRow("Phone type", net?.phoneType?.takeIf { it.isNotBlank() } ?: "—", showDivider = false)
+
+                            val primarySim = net?.simCards?.firstOrNull()
+                            if (primarySim != null) {
+                                Spacer(modifier = Modifier.height(14.dp))
+                                PopupSectionLabel("SIM", accent)
+                                Spacer(modifier = Modifier.height(4.dp))
+                                DataRow("State", primarySim.state.ifBlank { "—" })
+                                DataRow("Operator", primarySim.carrier.ifBlank { "—" })
+                                DataRow("Network type", primarySim.networkType.ifBlank { "—" }, showDivider = false)
+                            }
+                        }
+
+                        DashboardCardDetail.BATTERY -> {
+                            val isCharging = data.batteryStatus.equals("Charging", ignoreCase = true)
+                            val estFullMah = remember(bat, data.batteryLevel) {
+                                val now = bat?.chargeCounterMah ?: return@remember null
+                                if (data.batteryLevel < 5) return@remember null
+                                (now / (data.batteryLevel / 100f)).toInt()
+                            }
+                            val designMah = bat?.capacityEstimateMah
+                            val healthPct = if (estFullMah != null && designMah != null && designMah > 0) {
+                                ((estFullMah.toFloat() / designMah) * 100f).toInt().coerceIn(1, 100)
+                            } else null
+                            val estTimeLeft = remember(bat, data.batteryStatus) {
+                                val b = bat ?: return@remember "—"
+                                val cur = kotlin.math.abs(b.currentMa ?: return@remember "—")
+                                val nowMah = b.chargeCounterMah ?: return@remember "—"
+                                if (cur < 10f) return@remember "—"
+                                val mins = if (isCharging) {
+                                    val d = b.capacityEstimateMah?.toFloat() ?: return@remember "—"
+                                    (((d - nowMah).coerceAtLeast(0f) / cur) * 60f).toInt()
+                                } else {
+                                    ((nowMah / cur) * 60f).toInt()
+                                }
+                                if (mins in 1..(72 * 60)) {
+                                    val h = mins / 60
+                                    val m = mins % 60
+                                    if (h > 0) "${h}h ${m}m" else "${m}m"
+                                } else "—"
+                            }
+                            val levelFrac = (data.batteryLevel / 100f).coerceIn(0f, 1f)
+                            val animFill by animateFloatAsState(targetValue = levelFrac, label = "dlg_bat_fill")
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                PopupStatTile(
+                                    label = "Level",
+                                    value = "${data.batteryLevel}%",
+                                    subtitle = data.batteryStatus,
+                                    modifier = Modifier.weight(1f),
+                                    valueColor = accent
+                                )
+                                PopupStatTile(
+                                    label = "Health",
+                                    value = healthPct?.let { "$it%" } ?: "—",
+                                    subtitle = bat?.health ?: "Unknown",
+                                    subtitleColor = accent,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                PopupStatTile(
+                                    label = "Temp",
+                                    value = String.format(Locale.US, "%.0f°C", data.batteryTempC),
+                                    subtitle = bat?.plugged,
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+                            Spacer(modifier = Modifier.height(10.dp))
+                            Canvas(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(8.dp)
+                                    .clip(RoundedCornerShape(4.dp))
+                            ) {
+                                drawRect(color = trackColor)
+                                drawRoundRect(
+                                    color = accent,
+                                    size = androidx.compose.ui.geometry.Size(size.width * animFill, size.height),
+                                    cornerRadius = androidx.compose.ui.geometry.CornerRadius(4.dp.toPx())
+                                )
+                            }
+                            Spacer(modifier = Modifier.height(10.dp))
+                            DataRow("Time left", estTimeLeft)
+                            DataRow("Voltage", bat?.let { String.format(Locale.US, "%.3f V", it.voltageMv / 1000f) } ?: "—")
+                            if (estFullMah != null) {
+                                DataRow("Estimated capacity", String.format(Locale.US, "%,d mAh", estFullMah))
+                            }
+                            if (designMah != null) {
+                                DataRow("Design capacity", String.format(Locale.US, "%,d mAh", designMah))
+                            }
+                            if (bat?.cycleCount != null) {
+                                DataRow("Charge cycles", "${bat.cycleCount}")
+                            }
+                            DataRow("Technology", bat?.technology?.ifBlank { "—" } ?: "—", showDivider = false)
+                        }
+
+                        DashboardCardDetail.DISPLAY -> {
+                            val socSpec = SocDatabase.lookup(data.socName, hw?.hardwareBoard)
+                            val gpu = socSpec?.gpu ?: hw?.glInfo ?: "—"
+                            val res = hw?.displayResolution?.removeSuffix(" px")?.replace("×", " × ") ?: "—"
+                            val ppi = hwDetails?.ppi?.takeIf { it > 0 } ?: hw?.displayDensityDpi ?: 0
+                            val sizeStr = hw?.displaySizeInches?.takeIf { it > 0f }
+                                ?.let { String.format(Locale.US, "%.2f in", it) } ?: "—"
+                            val hz = hw?.displayRefreshRateHz?.toInt() ?: 0
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                PopupStatTile("Resolution", res, hwDetails?.aspectRatio?.takeIf { it.isNotBlank() }, Modifier.weight(1.25f))
+                                PopupStatTile("Screen size", sizeStr, if (ppi > 0) "$ppi ppi" else null, Modifier.weight(1f))
+                                PopupStatTile("Refresh", if (hz > 0) "$hz Hz" else "—", null, Modifier.weight(0.9f), valueColor = accent)
+                            }
+                            Spacer(modifier = Modifier.height(12.dp))
+                            DataRow("Current refresh rate", if (hz > 0) "$hz Hz" else "—")
+                            hwDetails?.vulkanVersion?.takeIf { it.isNotBlank() }?.let {
+                                DataRow("Vulkan", it)
+                            }
+                            DataRow("GPU", gpu, showDivider = false)
+                        }
+
+                        DashboardCardDetail.RAM -> {
+                            val total = data.ramTotalBytes.coerceAtLeast(1L)
+                            val used = data.ramUsedBytes.coerceIn(0L, total)
+                            val free = (total - used).coerceAtLeast(0L)
+                            val freePct = ((free.toFloat() / total) * 100f).toInt().coerceIn(0, 100)
+                            val usedFrac = (used.toFloat() / total).coerceIn(0f, 1f)
+                            val pressure = when {
+                                freePct < 15 -> "High"
+                                freePct < 25 -> "Elevated"
+                                else -> "Normal"
+                            }
+                            val animRam by animateFloatAsState(targetValue = usedFrac, label = "dlg_ram_bar")
+                            val zramTotal = hwDetails?.zramTotalBytes ?: 0L
+                            val zramUsed = hwDetails?.zramUsedBytes ?: 0L
+                            val zramFrac = if (zramTotal > 0L) (zramUsed.toFloat() / zramTotal).coerceIn(0f, 1f) else 0f
+                            val animZram by animateFloatAsState(targetValue = zramFrac, label = "dlg_zram_bar")
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                PopupStatTile(
+                                    "RAM",
+                                    DeviceFormatters.formatBytes(total),
+                                    "Physical",
+                                    Modifier.weight(1f)
+                                )
+                                PopupStatTile(
+                                    "Available",
+                                    DeviceFormatters.formatBytes(free),
+                                    "$freePct% free",
+                                    Modifier.weight(1f),
+                                    valueColor = accent
+                                )
+                                PopupStatTile(
+                                    "Pressure",
+                                    pressure,
+                                    null,
+                                    Modifier.weight(0.95f)
+                                )
+                            }
+                            Spacer(modifier = Modifier.height(16.dp))
+                            PopupProgressBarSection(
+                                title = "RAM",
+                                totalText = DeviceFormatters.formatBytes(total),
+                                usedText = "${DeviceFormatters.formatBytes(used)} used",
+                                freeText = "${DeviceFormatters.formatBytes(free)} free",
+                                fraction = animRam,
+                                accent = accent,
+                                track = trackColor
+                            )
+                            if (zramTotal > 0L) {
+                                Spacer(modifier = Modifier.height(14.dp))
+                                PopupProgressBarSection(
+                                    title = "ZRAM",
+                                    totalText = DeviceFormatters.formatBytes(zramTotal),
+                                    usedText = "${DeviceFormatters.formatBytes(zramUsed)} used",
+                                    freeText = "${DeviceFormatters.formatBytes((zramTotal - zramUsed).coerceAtLeast(0L))} free",
+                                    fraction = animZram,
+                                    accent = accent,
+                                    track = trackColor
+                                )
+                            }
+                        }
+
+                        DashboardCardDetail.STORAGE -> {
+                            val total = data.storageTotalBytes.coerceAtLeast(1L)
+                            val used = data.storageUsedBytes.coerceIn(0L, total)
+                            val free = (total - used).coerceAtLeast(0L)
+                            val sysBytes = (hwDetails?.systemTotalBytes ?: 0L).coerceIn(0L, used)
+                            val appsBytes = (used - sysBytes).coerceAtLeast(0L)
+                            val appsFrac = (appsBytes.toFloat() / total).coerceIn(0f, 1f)
+                            val sysFrac = (sysBytes.toFloat() / total).coerceIn(0f, 1f)
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                PopupStatTile(
+                                    label = "Free",
+                                    value = DeviceFormatters.formatBytes(free),
+                                    subtitle = "of ${DeviceFormatters.formatBytes(total)}",
+                                    modifier = Modifier.weight(1f),
+                                    valueColor = accent
+                                )
+                                PopupStatTile(
+                                    label = "Type",
+                                    value = hwDetails?.storageType?.ifBlank { "UFS" } ?: "UFS",
+                                    subtitle = hwDetails?.storageFilesystem?.ifBlank { null },
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+                            Spacer(modifier = Modifier.height(16.dp))
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text(
+                                    text = "${DeviceFormatters.formatBytes(used)} used",
+                                    style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"),
+                                    fontWeight = FontWeight.Medium,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Text(
+                                    text = "${DeviceFormatters.formatBytes(total)} total",
+                                    style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"),
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            Spacer(modifier = Modifier.height(8.dp))
+                            Canvas(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(12.dp)
+                                    .clip(RoundedCornerShape(6.dp))
+                            ) {
+                                drawRect(color = trackColor)
+                                val appsW = size.width * appsFrac
+                                val sysW = size.width * sysFrac
+                                if (appsW > 0f) {
+                                    drawRect(
+                                        color = accent,
+                                        topLeft = Offset.Zero,
+                                        size = androidx.compose.ui.geometry.Size(appsW, size.height)
+                                    )
+                                }
+                                if (sysW > 0f) {
+                                    drawRect(
+                                        color = accent.copy(alpha = 0.5f),
+                                        topLeft = Offset(appsW, 0f),
+                                        size = androidx.compose.ui.geometry.Size(sysW, size.height)
+                                    )
+                                }
+                            }
+                            Spacer(modifier = Modifier.height(12.dp))
+                            PopupLegendRow(accent, "Apps and data", DeviceFormatters.formatBytes(appsBytes))
+                            if (sysBytes > 0L) {
+                                Spacer(modifier = Modifier.height(6.dp))
+                                PopupLegendRow(accent.copy(alpha = 0.5f), "System", DeviceFormatters.formatBytes(sysBytes))
+                            }
+                            Spacer(modifier = Modifier.height(6.dp))
+                            PopupLegendRow(trackColor, "Free", DeviceFormatters.formatBytes(free))
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(8.dp))
+                }
+
+                HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant)
+
+                // Footer: Close & Settings
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 10.dp),
+                    horizontalArrangement = Arrangement.End,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    TextButton(onClick = onDismiss) {
+                        Text("Close", fontWeight = FontWeight.Medium)
+                    }
+                    Spacer(modifier = Modifier.width(6.dp))
                     FilledTonalButton(
-                        onClick = onDismiss,
-                        shape = RoundedCornerShape(14.dp)
+                        onClick = {
+                            runCatching { context.startActivity(settingsIntent) }
+                            onDismiss()
+                        },
+                        shape = RoundedCornerShape(14.dp),
+                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp)
                     ) {
-                        Text("Close", fontWeight = FontWeight.SemiBold)
+                        Icon(
+                            imageVector = Icons.Rounded.Settings,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("Settings", fontWeight = FontWeight.SemiBold)
                     }
                 }
             }
@@ -1783,17 +1829,20 @@ private fun DashboardQuickDetailDialog(
 }
 
 @Composable
-private fun PopupMiniTile(
+private fun PopupStatTile(
     label: String,
     value: String,
-    modifier: Modifier = Modifier
+    subtitle: String? = null,
+    modifier: Modifier = Modifier,
+    valueColor: Color = MaterialTheme.colorScheme.onSurface,
+    subtitleColor: Color = MaterialTheme.colorScheme.onSurfaceVariant
 ) {
     Surface(
         modifier = modifier,
-        shape = RoundedCornerShape(12.dp),
+        shape = RoundedCornerShape(16.dp),
         color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
     ) {
-        Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 9.dp)) {
+        Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp)) {
             Text(
                 text = label,
                 style = MaterialTheme.typography.labelSmall,
@@ -1801,15 +1850,124 @@ private fun PopupMiniTile(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
-            Spacer(modifier = Modifier.height(2.dp))
+            Spacer(modifier = Modifier.height(4.dp))
             Text(
                 text = value,
-                style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"),
+                style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"),
                 fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.onSurface,
+                color = valueColor,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
+            if (!subtitle.isNullOrBlank()) {
+                Spacer(modifier = Modifier.height(2.dp))
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = subtitleColor,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
         }
+    }
+}
+
+@Composable
+private fun PopupSectionLabel(text: String, color: Color) {
+    Text(
+        text = text,
+        style = MaterialTheme.typography.labelLarge,
+        fontWeight = FontWeight.SemiBold,
+        color = color
+    )
+}
+
+@Composable
+private fun PopupProgressBarSection(
+    title: String,
+    totalText: String,
+    usedText: String,
+    freeText: String,
+    fraction: Float,
+    accent: Color,
+    track: Color
+) {
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            Text(
+                text = totalText,
+                style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Text(
+                text = usedText,
+                style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Text(
+                text = freeText,
+                style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        Spacer(modifier = Modifier.height(6.dp))
+        Canvas(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(10.dp)
+                .clip(RoundedCornerShape(5.dp))
+        ) {
+            drawRect(color = track)
+            if (fraction > 0f) {
+                drawRoundRect(
+                    color = accent,
+                    size = androidx.compose.ui.geometry.Size(size.width * fraction, size.height),
+                    cornerRadius = androidx.compose.ui.geometry.CornerRadius(5.dp.toPx())
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun PopupLegendRow(dotColor: Color, label: String, value: String) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(
+            modifier = Modifier
+                .size(10.dp)
+                .clip(RoundedCornerShape(5.dp))
+                .background(dotColor)
+        )
+        Spacer(modifier = Modifier.width(10.dp))
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.weight(1f)
+        )
+        Text(
+            text = value,
+            style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
+            fontWeight = FontWeight.Medium,
+            color = MaterialTheme.colorScheme.onSurface
+        )
     }
 }
