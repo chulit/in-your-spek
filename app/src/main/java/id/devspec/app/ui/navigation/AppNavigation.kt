@@ -1,5 +1,10 @@
 package id.devspec.app.ui.navigation
 
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -198,7 +203,21 @@ fun DevSpecNavHost(
         NavHost(
             navController = navController,
             startDestination = DevSpecRoute.DASHBOARD.route,
-            modifier = Modifier.padding(innerPadding)
+            modifier = Modifier.padding(innerPadding),
+            enterTransition = {
+                fadeIn(animationSpec = tween(200)) +
+                    slideInHorizontally(animationSpec = tween(220)) { it / 20 }
+            },
+            exitTransition = {
+                fadeOut(animationSpec = tween(140))
+            },
+            popEnterTransition = {
+                fadeIn(animationSpec = tween(180))
+            },
+            popExitTransition = {
+                fadeOut(animationSpec = tween(160)) +
+                    slideOutHorizontally(animationSpec = tween(200)) { it / 20 }
+            }
         ) {
             composable(DevSpecRoute.DASHBOARD.route) {
                 DashboardScreen(

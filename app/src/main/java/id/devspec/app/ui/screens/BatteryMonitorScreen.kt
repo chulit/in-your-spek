@@ -6,6 +6,11 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -190,51 +195,57 @@ fun BatteryMonitorScreen(viewModel: DeviceViewModel) {
             return
         }
 
-        when (tab) {
-            MonitorTab.OVERVIEW -> MonitorOverviewTab(
-                info = info,
-                summary = summary,
-                deepSleepMs = dashboard?.deepSleepMs ?: 0L,
-                uptimeMs = dashboard?.uptimeMs ?: 0L,
-                monitorRunning = monitorRunning,
-                optIgnored = optIgnored,
-                onStartMonitor = {
-                    runCatching { BatteryMonitorService.start(context) }
-                    monitorRunning = true
-                },
-                onFixOptimization = {
-                    runCatching {
-                        val intent = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS).apply {
-                            data = Uri.parse("package:${context.packageName}")
-                        }
-                        context.startActivity(intent)
-                    }.onFailure {
-                        runCatching { context.startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) }
-                    }
-                }
-            )
-            MonitorTab.CHARGING -> MonitorChargingTab(
-                info = info,
-                summary = summary,
-                onEnsureMonitorStarted = {
-                    if (!BatteryMonitorService.isRunning) {
+        AnimatedContent(
+            targetState = tab,
+            transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(120)) },
+            label = "monitor_tab"
+        ) { targetTab ->
+            when (targetTab) {
+                MonitorTab.OVERVIEW -> MonitorOverviewTab(
+                    info = info,
+                    summary = summary,
+                    deepSleepMs = dashboard?.deepSleepMs ?: 0L,
+                    uptimeMs = dashboard?.uptimeMs ?: 0L,
+                    monitorRunning = monitorRunning,
+                    optIgnored = optIgnored,
+                    onStartMonitor = {
                         runCatching { BatteryMonitorService.start(context) }
                         monitorRunning = true
+                    },
+                    onFixOptimization = {
+                        runCatching {
+                            val intent = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS).apply {
+                                data = Uri.parse("package:${context.packageName}")
+                            }
+                            context.startActivity(intent)
+                        }.onFailure {
+                            runCatching { context.startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) }
+                        }
                     }
-                }
-            )
-            MonitorTab.APPS -> MonitorAppsTab(
-                info = info,
-                usage = appUsage,
-                hasUsageAccess = hasUsageAccess,
-                lastChargeEndMs = summary?.lastChargeSession?.endTimeMs,
-                onRefresh = {
-                    hasUsageAccess = UsageStatsDataSource(context).hasUsageAccess()
-                    viewModel.refreshToolsData()
-                    viewModel.refreshStage5Tools()
-                }
-            )
-            MonitorTab.HEALTH -> MonitorHealthTab(info = info, summary = summary)
+                )
+                MonitorTab.CHARGING -> MonitorChargingTab(
+                    info = info,
+                    summary = summary,
+                    onEnsureMonitorStarted = {
+                        if (!BatteryMonitorService.isRunning) {
+                            runCatching { BatteryMonitorService.start(context) }
+                            monitorRunning = true
+                        }
+                    }
+                )
+                MonitorTab.APPS -> MonitorAppsTab(
+                    info = info,
+                    usage = appUsage,
+                    hasUsageAccess = hasUsageAccess,
+                    lastChargeEndMs = summary?.lastChargeSession?.endTimeMs,
+                    onRefresh = {
+                        hasUsageAccess = UsageStatsDataSource(context).hasUsageAccess()
+                        viewModel.refreshToolsData()
+                        viewModel.refreshStage5Tools()
+                    }
+                )
+                MonitorTab.HEALTH -> MonitorHealthTab(info = info, summary = summary)
+            }
         }
     }
 }
