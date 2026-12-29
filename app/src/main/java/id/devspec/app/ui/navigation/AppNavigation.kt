@@ -1,11 +1,34 @@
 package id.devspec.app.ui.navigation
 
+import android.net.Uri
+import android.os.Build
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.BatteryChargingFull
@@ -13,30 +36,40 @@ import androidx.compose.material.icons.filled.Dashboard
 import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.Memory
 import androidx.compose.material.icons.filled.PhoneAndroid
+import androidx.compose.material.icons.outlined.BatteryChargingFull
+import androidx.compose.material.icons.outlined.Dashboard
+import androidx.compose.material.icons.outlined.GridView
+import androidx.compose.material.icons.outlined.Memory
+import androidx.compose.material.icons.outlined.PhoneAndroid
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.text.font.FontWeight
-import android.net.Uri
-import android.os.Build
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
@@ -49,9 +82,6 @@ import id.devspec.app.data.util.AppUpdateInfo
 import id.devspec.app.data.util.ThemePreferences
 import id.devspec.app.data.util.UpdateChecker
 import id.devspec.app.ui.components.UpdatePopupDialog
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import id.devspec.app.ui.screens.AppDetailScreen
 import id.devspec.app.ui.screens.AppsScreen
 import id.devspec.app.ui.screens.BatteryMonitorScreen
@@ -67,14 +97,22 @@ import id.devspec.app.ui.screens.SystemScreen
 import id.devspec.app.ui.screens.TestsScreen
 import id.devspec.app.ui.screens.ToolsScreen
 import id.devspec.app.ui.viewmodel.DeviceViewModel
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
-enum class DevSpecRoute(val route: String, val title: String, val icon: ImageVector? = null) {
-    DASHBOARD("dashboard", "Dashboard", Icons.Default.Dashboard),
-    HARDWARE("hardware", "Hardware", Icons.Default.Memory),
-    SYSTEM("system", "System", Icons.Default.PhoneAndroid),
-    BATTERY("battery", "Battery", Icons.Default.BatteryChargingFull),
+enum class DevSpecRoute(
+    val route: String,
+    val title: String,
+    val icon: ImageVector? = null,
+    val outlinedIcon: ImageVector? = null
+) {
+    DASHBOARD("dashboard", "Dashboard", Icons.Filled.Dashboard, Icons.Outlined.Dashboard),
+    HARDWARE("hardware", "Hardware", Icons.Filled.Memory, Icons.Outlined.Memory),
+    SYSTEM("system", "System", Icons.Filled.PhoneAndroid, Icons.Outlined.PhoneAndroid),
+    BATTERY("battery", "Battery", Icons.Filled.BatteryChargingFull, Icons.Outlined.BatteryChargingFull),
     BATTERY_MONITOR("battery_monitor", "Battery monitor"),
-    MORE("more", "More", Icons.Default.GridView),
+    MORE("more", "More", Icons.Filled.GridView, Icons.Outlined.GridView),
     NETWORK("network", "Network"),
     CAMERA("camera", "Camera"),
     SENSORS("sensors", "Sensors"),
@@ -177,26 +215,19 @@ fun DevSpecNavHost(
         },
         bottomBar = {
             if (isTopLevel) {
-                NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
-                    bottomTabs.forEach { tab ->
-                        NavigationBarItem(
-                            selected = currentRoute == tab.route,
-                            onClick = {
-                                navController.navigate(tab.route) {
-                                    popUpTo(navController.graph.findStartDestination().id) {
-                                        saveState = true
-                                    }
-                                    launchSingleTop = true
-                                    restoreState = true
-                                }
-                            },
-                            icon = {
-                                tab.icon?.let { Icon(it, contentDescription = tab.title) }
-                            },
-                            label = { Text(tab.title, maxLines = 1) }
-                        )
+                FloatingDockNavBar(
+                    tabs = bottomTabs,
+                    currentRoute = currentRoute,
+                    onSelect = { tab ->
+                        navController.navigate(tab.route) {
+                            popUpTo(navController.graph.findStartDestination().id) {
+                                saveState = true
+                            }
+                            launchSingleTop = true
+                            restoreState = true
+                        }
                     }
-                }
+                )
             }
         }
     ) { innerPadding ->
@@ -275,6 +306,119 @@ fun DevSpecNavHost(
             composable(DevSpecRoute.BENCHMARKS.route) { BenchmarksScreen(viewModel) }
             composable(DevSpecRoute.TESTS.route) { TestsScreen(viewModel) }
             composable(DevSpecRoute.TOOLS.route) { ToolsScreen(viewModel) }
+        }
+    }
+}
+
+@Composable
+private fun FloatingDockNavBar(
+    tabs: List<DevSpecRoute>,
+    currentRoute: String,
+    onSelect: (DevSpecRoute) -> Unit
+) {
+    val haptic = LocalHapticFeedback.current
+
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .navigationBarsPadding()
+            .padding(horizontal = 16.dp, vertical = 10.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(30.dp),
+            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.96f),
+            shadowElevation = 6.dp,
+            tonalElevation = 2.dp,
+            border = BorderStroke(0.75.dp, MaterialTheme.colorScheme.outlineVariant)
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 8.dp, vertical = 6.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                tabs.forEach { tab ->
+                    val selected = currentRoute == tab.route
+                    val pillColor by animateColorAsState(
+                        targetValue = if (selected) {
+                            MaterialTheme.colorScheme.primaryContainer
+                        } else {
+                            Color.Transparent
+                        },
+                        animationSpec = tween(220),
+                        label = "dock_pill_bg_${tab.route}"
+                    )
+                    val contentColor by animateColorAsState(
+                        targetValue = if (selected) {
+                            MaterialTheme.colorScheme.onPrimaryContainer
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                        animationSpec = tween(200),
+                        label = "dock_pill_fg_${tab.route}"
+                    )
+                    val iconVector = if (selected) tab.icon else (tab.outlinedIcon ?: tab.icon)
+
+                    Row(
+                        modifier = Modifier
+                            .height(48.dp)
+                            .clip(RoundedCornerShape(24.dp))
+                            .background(pillColor)
+                            .clickable(
+                                role = Role.Tab,
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = null
+                            ) {
+                                if (!selected) {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                }
+                                onSelect(tab)
+                            }
+                            .animateContentSize(
+                                animationSpec = spring(
+                                    dampingRatio = Spring.DampingRatioNoBouncy,
+                                    stiffness = Spring.StiffnessMediumLow
+                                )
+                            )
+                            .padding(horizontal = if (selected) 16.dp else 14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.Center
+                    ) {
+                        if (iconVector != null) {
+                            Icon(
+                                imageVector = iconVector,
+                                contentDescription = tab.title,
+                                tint = contentColor,
+                                modifier = Modifier.size(22.dp)
+                            )
+                        }
+                        AnimatedVisibility(
+                            visible = selected,
+                            enter = expandHorizontally(
+                                animationSpec = spring(stiffness = Spring.StiffnessMediumLow)
+                            ) + fadeIn(animationSpec = tween(180)),
+                            exit = shrinkHorizontally(
+                                animationSpec = spring(stiffness = Spring.StiffnessMediumLow)
+                            ) + fadeOut(animationSpec = tween(120))
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(
+                                    text = tab.title,
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = contentColor,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
 }
