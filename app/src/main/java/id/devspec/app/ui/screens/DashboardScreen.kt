@@ -1506,7 +1506,9 @@ private fun DashboardQuickDetailDialog(
                                 if (it >= 5925) "6 GHz" else if (it >= 4900) "5 GHz" else "2.4 GHz"
                             }
                             Row(
-                                modifier = Modifier.fillMaxWidth(),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(IntrinsicSize.Max),
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 PopupStatTile(
@@ -1514,14 +1516,14 @@ private fun DashboardQuickDetailDialog(
                                     value = net?.transportType ?: "Offline",
                                     subtitle = net?.wifiSsid?.takeIf { it.isNotBlank() }
                                         ?: net?.operatorName?.takeIf { it.isNotBlank() },
-                                    modifier = Modifier.weight(1f)
+                                    modifier = Modifier.weight(1f).fillMaxHeight()
                                 )
                                 PopupStatTile(
                                     label = "Standard",
                                     value = net?.wifiStandard?.takeIf { it.isNotBlank() }
                                         ?: if (net?.isConnected == true) "Active" else "—",
                                     subtitle = freqText,
-                                    modifier = Modifier.weight(1f)
+                                    modifier = Modifier.weight(1f).fillMaxHeight()
                                 )
                             }
                             Spacer(modifier = Modifier.height(12.dp))
@@ -1535,7 +1537,9 @@ private fun DashboardQuickDetailDialog(
                             DataRow("Status", if (net?.mobileConnected == true) "Connected" else "Disconnected")
                             DataRow("Phone type", net?.phoneType?.takeIf { it.isNotBlank() } ?: "—", showDivider = false)
 
-                            val primarySim = net?.simCards?.firstOrNull()
+                            val primarySim = net?.simCards?.firstOrNull { sim ->
+                                net.defaultDataSim?.contains("SIM ${sim.slotIndex}", ignoreCase = true) == true
+                            } ?: net?.simCards?.firstOrNull()
                             if (primarySim != null) {
                                 Spacer(modifier = Modifier.height(14.dp))
                                 PopupSectionLabel("SIM", accent)
@@ -1578,14 +1582,16 @@ private fun DashboardQuickDetailDialog(
                             val animFill by animateFloatAsState(targetValue = levelFrac, label = "dlg_bat_fill")
 
                             Row(
-                                modifier = Modifier.fillMaxWidth(),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(IntrinsicSize.Max),
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 PopupStatTile(
                                     label = "Level",
                                     value = "${data.batteryLevel}%",
                                     subtitle = data.batteryStatus,
-                                    modifier = Modifier.weight(1f),
+                                    modifier = Modifier.weight(1f).fillMaxHeight(),
                                     valueColor = accent
                                 )
                                 PopupStatTile(
@@ -1593,13 +1599,13 @@ private fun DashboardQuickDetailDialog(
                                     value = healthPct?.let { "$it%" } ?: "—",
                                     subtitle = bat?.health ?: "Unknown",
                                     subtitleColor = accent,
-                                    modifier = Modifier.weight(1f)
+                                    modifier = Modifier.weight(1f).fillMaxHeight()
                                 )
                                 PopupStatTile(
                                     label = "Temp",
                                     value = String.format(Locale.US, "%.0f°C", data.batteryTempC),
                                     subtitle = bat?.plugged,
-                                    modifier = Modifier.weight(1f)
+                                    modifier = Modifier.weight(1f).fillMaxHeight()
                                 )
                             }
                             Spacer(modifier = Modifier.height(10.dp))
@@ -1735,21 +1741,23 @@ private fun DashboardQuickDetailDialog(
                             val sysFrac = (sysBytes.toFloat() / total).coerceIn(0f, 1f)
 
                             Row(
-                                modifier = Modifier.fillMaxWidth(),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(IntrinsicSize.Max),
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 PopupStatTile(
                                     label = "Free",
                                     value = DeviceFormatters.formatBytes(free),
                                     subtitle = "of ${DeviceFormatters.formatBytes(total)}",
-                                    modifier = Modifier.weight(1f),
+                                    modifier = Modifier.weight(1f).fillMaxHeight(),
                                     valueColor = accent
                                 )
                                 PopupStatTile(
                                     label = "Type",
                                     value = hwDetails?.storageType?.ifBlank { "UFS" } ?: "UFS",
                                     subtitle = hwDetails?.storageFilesystem?.ifBlank { null },
-                                    modifier = Modifier.weight(1f)
+                                    modifier = Modifier.weight(1f).fillMaxHeight()
                                 )
                             }
                             Spacer(modifier = Modifier.height(16.dp))

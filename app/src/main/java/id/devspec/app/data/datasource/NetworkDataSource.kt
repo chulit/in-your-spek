@@ -188,6 +188,9 @@ class NetworkDataSource(private val context: Context) {
         var defaultDataSim: String? = null
         var defaultVoiceSim: String? = null
         var defaultSmsSim: String? = null
+        var activeDataOperator: String? = null
+        var activeDataCountry: String? = null
+        var activeDataRoaming: Boolean? = null
 
         runCatching {
             val sm = context.getSystemService(Context.TELEPHONY_SUBSCRIPTION_SERVICE) as SubscriptionManager
@@ -201,6 +204,12 @@ class NetworkDataSource(private val context: Context) {
                 val carrierName = sub.carrierName?.toString()?.takeIf { it.isNotBlank() }
                     ?: sub.displayName?.toString().orEmpty().ifBlank { "Carrier" }
                 val slotNum = sub.simSlotIndex + 1
+                if (sub.subscriptionId == dataSubId) {
+                    val dataTm = runCatching { tm.createForSubscriptionId(sub.subscriptionId) }.getOrNull()
+                    activeDataOperator = dataTm?.networkOperatorName?.takeIf { it.isNotBlank() } ?: carrierName
+                    activeDataCountry = dataTm?.networkCountryIso?.uppercase(Locale.US)?.takeIf { it.isNotBlank() }
+                    activeDataRoaming = runCatching { dataTm?.isNetworkRoaming }.getOrNull()
+                }
                 val label = "SIM $slotNum ($carrierName)"
                 if (sub.subscriptionId == dataSubId) defaultDataSim = label
                 if (sub.subscriptionId == voiceSubId) defaultVoiceSim = label
@@ -306,9 +315,9 @@ class NetworkDataSource(private val context: Context) {
             wifiRssiDbm = rssi,
             wifiLinkSpeedMbps = wifiInfo?.linkSpeed?.takeIf { it > 0 },
             wifiFrequencyMhz = freq,
-            operatorName = operator,
-            countryIso = country,
-            isRoaming = isRoaming,
+            operatorName = activeDataOperator ?: operator,
+            countryIso = activeDataCountry ?: country,
+            isRoaming = activeDataRoaming ?: isRoaming,
             isMetered = isMetered,
             wifiConnected = wifiConnected,
             wifiBssid = bssid,
