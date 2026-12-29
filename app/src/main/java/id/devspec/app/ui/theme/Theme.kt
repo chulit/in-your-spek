@@ -43,14 +43,14 @@ private val LightColors = lightColorScheme(
     secondaryContainer = Color(0xFFE8EDF3),
     onSecondaryContainer = Color(0xFF1F2937),
     tertiary = StateGoodLight,
-    background = Color(0xFFEEF1F5),
+    background = Color(0xFFE4E9F0),
     onBackground = Color(0xFF14171A),
     surface = Color(0xFFFFFFFF),
     onSurface = Color(0xFF14171A),
-    surfaceVariant = Color(0xFFE7EBF0),
-    onSurfaceVariant = Color(0xFF55606E),
-    outline = Color(0xFFC2C9D2),
-    outlineVariant = Color(0xFFDCE1E8),
+    surfaceVariant = Color(0xFFDCE2EB),
+    onSurfaceVariant = Color(0xFF4B5563),
+    outline = Color(0xFFBAC3CF),
+    outlineVariant = Color(0xFFCFD6E0),
     surfaceTint = Color.Transparent,
     error = StateBadLight,
     onError = Color.White
@@ -65,7 +65,17 @@ fun DevSpecTheme(
     val context = LocalContext.current
     val colorScheme = when {
         dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
-            if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
+            if (darkTheme) {
+                dynamicDarkColorScheme(context)
+            } else {
+                dynamicLightColorScheme(context).copy(
+                    background = Color(0xFFE4E9F0),
+                    surface = Color(0xFFFFFFFF),
+                    surfaceVariant = Color(0xFFDCE2EB),
+                    outlineVariant = Color(0xFFCFD6E0),
+                    surfaceTint = Color.Transparent
+                )
+            }
         }
         darkTheme -> DarkColors
         else -> LightColors

@@ -122,8 +122,6 @@ fun DevSpecNavHost(
                 if (info.isUpdateAvailable) {
                     availableUpdate = info
                     updateDismissed = false
-                } else if (manual) {
-                    snackbarHostState.showSnackbar("Sudah versi terbaru (v${BuildConfig.VERSION_NAME})")
                 }
             }.onFailure {
                 if (manual) {
