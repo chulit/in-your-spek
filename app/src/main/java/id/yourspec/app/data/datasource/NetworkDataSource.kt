@@ -66,15 +66,24 @@ class NetworkDataSource(private val context: Context) {
         val mobileLinkProps = mobileNetwork?.let { runCatching { cm.getLinkProperties(it) }.getOrNull() }
         val mobileCaps = mobileNetwork?.let { runCatching { cm.getNetworkCapabilities(it) }.getOrNull() }
 
-        // Wi-Fi info & DHCP
+        // Wi-Fi info & DHCP (check both NetworkCapabilities.transportInfo on API 31+ and WifiManager.connectionInfo)
         val wm = context.applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager
         val wifiConnected = wifiNetwork != null
-        val wifiInfo = if (wifiConnected) runCatching { wm.connectionInfo }.getOrNull() else null
-        val rawSsid = wifiInfo?.ssid?.trim('"')
-        val cleanSsid = rawSsid?.takeIf { it.isNotBlank() && it != "<unknown ssid>" }
-        val bssid = wifiInfo?.bssid?.takeIf { it.isNotBlank() && it != "02:00:00:00:00:00" }
-        val rssi = wifiInfo?.rssi?.takeIf { it != -127 }
-        val freq = wifiInfo?.frequency?.takeIf { it > 0 }
+        val wifiCaps = wifiNetwork?.let { runCatching { cm.getNetworkCapabilities(it) }.getOrNull() }
+        val capsWifiInfo = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            (wifiCaps?.transportInfo as? android.net.wifi.WifiInfo)
+                ?: (caps?.transportInfo as? android.net.wifi.WifiInfo)
+        } else null
+        val wmWifiInfo = if (wifiConnected) runCatching { wm.connectionInfo }.getOrNull() else null
+        val wifiInfo = capsWifiInfo ?: wmWifiInfo
+        val cleanSsid = sequenceOf(capsWifiInfo?.ssid, wmWifiInfo?.ssid)
+            .mapNotNull { it?.trim('"') }
+            .firstOrNull { it.isNotBlank() && it != "<unknown ssid>" }
+        val bssid = sequenceOf(capsWifiInfo?.bssid, wmWifiInfo?.bssid)
+            .mapNotNull { it }
+            .firstOrNull { it.isNotBlank() && it != "02:00:00:00:00:00" }
+        val rssi = (capsWifiInfo?.rssi?.takeIf { it != -127 }) ?: wmWifiInfo?.rssi?.takeIf { it != -127 }
+        val freq = (capsWifiInfo?.frequency?.takeIf { it > 0 }) ?: wmWifiInfo?.frequency?.takeIf { it > 0 }
         val channel = freq?.let { frequencyToChannel(it) }
         val signalPct = rssi?.let { levelDbm ->
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {

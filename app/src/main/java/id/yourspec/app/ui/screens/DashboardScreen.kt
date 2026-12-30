@@ -379,7 +379,11 @@ fun DashboardScreen(
                         onClick = { activeCardDetail = DashboardCardDetail.BATTERY }
                     )
                     DashNetworkTile(
-                        transport = net?.transportType ?: "Offline",
+                        transport = if (net?.transportType.equals("Wi-Fi", ignoreCase = true) && !net?.wifiSsid.isNullOrBlank()) {
+                            "Wi-Fi · ${net?.wifiSsid}"
+                        } else {
+                            net?.transportType ?: "Offline"
+                        },
                         speedText = net?.wifiLinkSpeedMbps?.let { "$it Mbps" }
                             ?: if (net?.isConnected == true) "Connected" else "No link",
                         detailText = if (net?.wifiRssiDbm != null && wifiSignalPct != null) {
