@@ -1514,8 +1514,11 @@ private fun DashboardQuickDetailDialog(
                                 PopupStatTile(
                                     label = "Connection",
                                     value = net?.transportType ?: "Offline",
-                                    subtitle = net?.wifiSsid?.takeIf { it.isNotBlank() }
-                                        ?: net?.operatorName?.takeIf { it.isNotBlank() },
+                                    subtitle = if (net?.transportType.equals("Wi-Fi", ignoreCase = true)) {
+                                        net?.wifiSsid?.takeIf { it.isNotBlank() } ?: "Connected"
+                                    } else {
+                                        net?.operatorName?.takeIf { it.isNotBlank() }
+                                    },
                                     modifier = Modifier.weight(1f).fillMaxHeight()
                                 )
                                 PopupStatTile(

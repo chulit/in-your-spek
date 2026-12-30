@@ -133,11 +133,22 @@ class NetworkDataSource(private val context: Context) {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && wifi6Ghz) add("be")
         }.joinToString("/", prefix = "802.11 ")
 
-        // Telephony / Mobile info
+        // Telephony / Mobile info (prefer default data SIM so Dual-SIM fallback shows SIM 2 XL when active)
         val tm = context.getSystemService(Context.TELEPHONY_SERVICE) as TelephonyManager
-        val operator = runCatching { tm.networkOperatorName }.getOrNull()?.takeIf { it.isNotBlank() }
-        val country = runCatching { tm.networkCountryIso }.getOrNull()?.uppercase(Locale.US)?.takeIf { it.isNotBlank() }
-        val isRoaming = runCatching { tm.isNetworkRoaming }.getOrDefault(false)
+        val defaultDataSubId = runCatching {
+            SubscriptionManager.getDefaultDataSubscriptionId()
+        }.getOrDefault(SubscriptionManager.INVALID_SUBSCRIPTION_ID)
+        val defaultDataTm = if (defaultDataSubId != SubscriptionManager.INVALID_SUBSCRIPTION_ID) {
+            runCatching { tm.createForSubscriptionId(defaultDataSubId) }.getOrNull() ?: tm
+        } else {
+            tm
+        }
+        val operator = runCatching { defaultDataTm.networkOperatorName }.getOrNull()?.takeIf { it.isNotBlank() }
+            ?: runCatching { tm.networkOperatorName }.getOrNull()?.takeIf { it.isNotBlank() }
+        val country = runCatching { defaultDataTm.networkCountryIso }.getOrNull()?.uppercase(Locale.US)?.takeIf { it.isNotBlank() }
+            ?: runCatching { tm.networkCountryIso }.getOrNull()?.uppercase(Locale.US)?.takeIf { it.isNotBlank() }
+        val isRoaming = runCatching { defaultDataTm.isNetworkRoaming }
+            .getOrDefault(runCatching { tm.isNetworkRoaming }.getOrDefault(false))
         val phoneCount = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             runCatching { tm.activeModemCount }.getOrDefault(1)
         } else {
@@ -291,12 +302,12 @@ class NetworkDataSource(private val context: Context) {
             simCards.add(
                 SimCardInfo(
                     slotIndex = 1,
-                    state = if (runCatching { tm.simState }.getOrDefault(0) == TelephonyManager.SIM_STATE_READY) "Ready" else "Unknown",
+                    state = if (runCatching { defaultDataTm.simState }.getOrDefault(0) == TelephonyManager.SIM_STATE_READY) "Ready" else "Unknown",
                     carrier = operator,
-                    operatorCode = runCatching { tm.networkOperator }.getOrNull()?.takeIf { it.isNotBlank() } ?: "—",
+                    operatorCode = runCatching { defaultDataTm.networkOperator }.getOrNull()?.takeIf { it.isNotBlank() } ?: "—",
                     countryIso = country ?: "—",
                     isRoaming = isRoaming,
-                    networkType = runCatching { mapNetworkType(tm.networkType) }.getOrDefault("Restricted")
+                    networkType = runCatching { mapNetworkType(defaultDataTm.networkType) }.getOrDefault("Restricted")
                 )
             )
         }
