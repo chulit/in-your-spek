@@ -3,40 +3,21 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <!-- Short rounded pins (5 per side, muted slate) -->
+    <!-- 3 bold rounded pins per side (crisp cool white) -->
     <path
-        android:strokeColor="#2B313A"
-        android:strokeWidth="2.8"
+        android:strokeColor="#F1F5F9"
+        android:strokeWidth="4"
         android:strokeLineCap="round"
-        android:pathData="M38,24v7M46,24v7M54,24v7M62,24v7M70,24v7M38,77v7M46,77v7M54,77v7M62,77v7M70,77v7M24,38h7M24,46h7M24,54h7M24,62h7M24,70h7M77,38h7M77,46h7M77,54h7M77,62h7M77,70h7" />
+        android:pathData="M42,27v7M54,27v7M66,27v7M42,74v7M54,74v7M66,74v7M27,42h7M27,54h7M27,66h7M74,42h7M74,54h7M74,66h7" />
 
-    <!-- Outer substrate base (muted slate) -->
+    <!-- Clean rounded-square chip body outline (crisp cool white) -->
     <path
-        android:fillColor="#2B313A"
-        android:pathData="M35,29h38a6,6 0 0 1 6,6v38a6,6 0 0 1 -6,6h-38a6,6 0 0 1 -6,-6v-38a6,6 0 0 1 6,-6z" />
+        android:strokeColor="#F1F5F9"
+        android:strokeWidth="4"
+        android:pathData="M40,34h28a6,6 0 0 1 6,6v28a6,6 0 0 1 -6,6h-28a6,6 0 0 1 -6,-6v-28a6,6 0 0 1 6,-6z" />
 
-    <!-- Crisp inner metallic ring frame (cool white) -->
-    <path
-        android:strokeColor="#E6E9EE"
-        android:strokeWidth="2.4"
-        android:pathData="M37.5,33.5h33a4,4 0 0 1 4,4v33a4,4 0 0 1 -4,4h-33a4,4 0 0 1 -4,-4v-33a4,4 0 0 1 4,-4z" />
-
-    <!-- Centered silicon die (technical blue) -->
+    <!-- Simple solid inner silicon core (single accent color: technical blue) -->
     <path
         android:fillColor="#93C5FD"
-        android:pathData="M42.5,38.5h23a4,4 0 0 1 4,4v23a4,4 0 0 1 -4,4h-23a4,4 0 0 1 -4,-4v-23a4,4 0 0 1 4,-4z" />
-
-    <!-- 4 micro-cores: top-left active mint, other 3 deep slate -->
-    <path
-        android:fillColor="#6EE7B7"
-        android:pathData="M44,43h7.5a1.5,1.5 0 0 1 1.5,1.5v7.5a1.5,1.5 0 0 1 -1.5,1.5h-7.5a1.5,1.5 0 0 1 -1.5,-1.5v-7.5a1.5,1.5 0 0 1 1.5,-1.5z" />
-    <path
-        android:fillColor="#111316"
-        android:pathData="M56.5,43h7.5a1.5,1.5 0 0 1 1.5,1.5v7.5a1.5,1.5 0 0 1 -1.5,1.5h-7.5a1.5,1.5 0 0 1 -1.5,-1.5v-7.5a1.5,1.5 0 0 1 1.5,-1.5z" />
-    <path
-        android:fillColor="#111316"
-        android:pathData="M44,55.5h7.5a1.5,1.5 0 0 1 1.5,1.5v7.5a1.5,1.5 0 0 1 -1.5,1.5h-7.5a1.5,1.5 0 0 1 -1.5,-1.5v-7.5a1.5,1.5 0 0 1 1.5,-1.5z" />
-    <path
-        android:fillColor="#111316"
-        android:pathData="M56.5,55.5h7.5a1.5,1.5 0 0 1 1.5,1.5v7.5a1.5,1.5 0 0 1 -1.5,1.5h-7.5a1.5,1.5 0 0 1 -1.5,-1.5v-7.5a1.5,1.5 0 0 1 1.5,-1.5z" />
+        android:pathData="M46,43h16a3,3 0 0 1 3,3v16a3,3 0 0 1 -3,3h-16a3,3 0 0 1 -3,-3v-16a3,3 0 0 1 3,-3z" />
 </vector>

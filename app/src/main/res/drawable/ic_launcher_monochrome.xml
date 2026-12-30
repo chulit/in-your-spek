@@ -3,30 +3,21 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <!-- Short rounded pins (5 per side) -->
+    <!-- 3 bold rounded pins per side -->
     <path
         android:strokeColor="#FFFFFF"
-        android:strokeWidth="2.8"
+        android:strokeWidth="4"
         android:strokeLineCap="round"
-        android:pathData="M38,24v7M46,24v7M54,24v7M62,24v7M70,24v7M38,77v7M46,77v7M54,77v7M62,77v7M70,77v7M24,38h7M24,46h7M24,54h7M24,62h7M24,70h7M77,38h7M77,46h7M77,54h7M77,62h7M77,70h7" />
+        android:pathData="M42,27v7M54,27v7M66,27v7M42,74v7M54,74v7M66,74v7M27,42h7M27,54h7M27,66h7M74,42h7M74,54h7M74,66h7" />
 
-    <!-- Outer substrate ring -->
+    <!-- Clean rounded-square chip body outline -->
     <path
         android:strokeColor="#FFFFFF"
-        android:strokeWidth="2.8"
-        android:pathData="M35,31h38a4,4 0 0 1 4,4v38a4,4 0 0 1 -4,4h-38a4,4 0 0 1 -4,-4v-38a4,4 0 0 1 4,-4z" />
+        android:strokeWidth="4"
+        android:pathData="M40,34h28a6,6 0 0 1 6,6v28a6,6 0 0 1 -6,6h-28a6,6 0 0 1 -6,-6v-28a6,6 0 0 1 6,-6z" />
 
-    <!-- 4 micro-cores (single color silhouette for Android 13+ themed icons) -->
+    <!-- Solid inner core -->
     <path
         android:fillColor="#FFFFFF"
-        android:pathData="M41.5,39.5h10a2,2 0 0 1 2,2v10a2,2 0 0 1 -2,2h-10a2,2 0 0 1 -2,-2v-10a2,2 0 0 1 2,-2z" />
-    <path
-        android:fillColor="#FFFFFF"
-        android:pathData="M56.5,39.5h10a2,2 0 0 1 2,2v10a2,2 0 0 1 -2,2h-10a2,2 0 0 1 -2,-2v-10a2,2 0 0 1 2,-2z" />
-    <path
-        android:fillColor="#FFFFFF"
-        android:pathData="M41.5,54.5h10a2,2 0 0 1 2,2v10a2,2 0 0 1 -2,2h-10a2,2 0 0 1 -2,-2v-10a2,2 0 0 1 2,-2z" />
-    <path
-        android:fillColor="#FFFFFF"
-        android:pathData="M56.5,54.5h10a2,2 0 0 1 2,2v10a2,2 0 0 1 -2,2h-10a2,2 0 0 1 -2,-2v-10a2,2 0 0 1 2,-2z" />
+        android:pathData="M46,43h16a3,3 0 0 1 3,3v16a3,3 0 0 1 -3,3h-16a3,3 0 0 1 -3,-3v-16a3,3 0 0 1 3,-3z" />
 </vector>
