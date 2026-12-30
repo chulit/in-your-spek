@@ -3,55 +3,40 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <!-- Subtle calibrated corner viewfinder ticks -->
+    <!-- Short rounded pins (5 per side, muted slate) -->
     <path
-        android:strokeColor="#93C5FD"
-        android:strokeWidth="2"
+        android:strokeColor="#2B313A"
+        android:strokeWidth="2.8"
         android:strokeLineCap="round"
-        android:strokeLineJoin="round"
-        android:pathData="M29,34V29H34M74,29H79V34M79,74V79H74M34,79H29V74" />
+        android:pathData="M38,24v7M46,24v7M54,24v7M62,24v7M70,24v7M38,77v7M46,77v7M54,77v7M62,77v7M70,77v7M24,38h7M24,46h7M24,54h7M24,62h7M24,70h7M77,38h7M77,46h7M77,54h7M77,62h7M77,70h7" />
 
-    <!-- Outer Y stroke (cool white) -->
+    <!-- Outer substrate base (muted slate) -->
+    <path
+        android:fillColor="#2B313A"
+        android:pathData="M35,29h38a6,6 0 0 1 6,6v38a6,6 0 0 1 -6,6h-38a6,6 0 0 1 -6,-6v-38a6,6 0 0 1 6,-6z" />
+
+    <!-- Crisp inner metallic ring frame (cool white) -->
     <path
         android:strokeColor="#E6E9EE"
-        android:strokeWidth="3.2"
-        android:strokeLineCap="round"
-        android:strokeLineJoin="round"
-        android:pathData="M34,43L43,55L36,65" />
+        android:strokeWidth="2.4"
+        android:pathData="M37.5,33.5h33a4,4 0 0 1 4,4v33a4,4 0 0 1 -4,4h-33a4,4 0 0 1 -4,-4v-33a4,4 0 0 1 4,-4z" />
 
-    <!-- Inner Y upper-right & stem merging toward S (technical blue) -->
+    <!-- Centered silicon die (technical blue) -->
     <path
-        android:strokeColor="#93C5FD"
-        android:strokeWidth="3.2"
-        android:strokeLineCap="round"
-        android:strokeLineJoin="round"
-        android:pathData="M39.5,43L45.5,51L53,41.5" />
-    <path
-        android:strokeColor="#93C5FD"
-        android:strokeWidth="3.2"
-        android:strokeLineCap="round"
-        android:strokeLineJoin="round"
-        android:pathData="M41.5,65L50.5,52.5L59,56.5C63.5,58.5 64,63 59.5,65C56,66.5 52,65 50.5,62" />
+        android:fillColor="#93C5FD"
+        android:pathData="M42.5,38.5h23a4,4 0 0 1 4,4v23a4,4 0 0 1 -4,4h-23a4,4 0 0 1 -4,-4v-23a4,4 0 0 1 4,-4z" />
 
-    <!-- Outer S ribbon (cool white) -->
+    <!-- 4 micro-cores: top-left active mint, other 3 deep slate -->
     <path
-        android:strokeColor="#E6E9EE"
-        android:strokeWidth="3.2"
-        android:strokeLineCap="round"
-        android:strokeLineJoin="round"
-        android:pathData="M46,55L53,45C56.5,40.5 64.5,41 67,46.5" />
+        android:fillColor="#6EE7B7"
+        android:pathData="M44,43h7.5a1.5,1.5 0 0 1 1.5,1.5v7.5a1.5,1.5 0 0 1 -1.5,1.5h-7.5a1.5,1.5 0 0 1 -1.5,-1.5v-7.5a1.5,1.5 0 0 1 1.5,-1.5z" />
     <path
-        android:strokeColor="#E6E9EE"
-        android:strokeWidth="3.2"
-        android:strokeLineCap="round"
-        android:strokeLineJoin="round"
-        android:pathData="M56.5,47.5L63,51C69.5,54.5 70,63 63.5,67C58,70.2 51,68.5 47.5,64" />
-
-    <!-- Inner S upper loop (technical blue) -->
+        android:fillColor="#111316"
+        android:pathData="M56.5,43h7.5a1.5,1.5 0 0 1 1.5,1.5v7.5a1.5,1.5 0 0 1 -1.5,1.5h-7.5a1.5,1.5 0 0 1 -1.5,-1.5v-7.5a1.5,1.5 0 0 1 1.5,-1.5z" />
     <path
-        android:strokeColor="#93C5FD"
-        android:strokeWidth="3.2"
-        android:strokeLineCap="round"
-        android:strokeLineJoin="round"
-        android:pathData="M62,48.5C59.5,46 54.5,46.5 53.5,50C52.5,53 56,55 59.5,56.5" />
+        android:fillColor="#111316"
+        android:pathData="M44,55.5h7.5a1.5,1.5 0 0 1 1.5,1.5v7.5a1.5,1.5 0 0 1 -1.5,1.5h-7.5a1.5,1.5 0 0 1 -1.5,-1.5v-7.5a1.5,1.5 0 0 1 1.5,-1.5z" />
+    <path
+        android:fillColor="#111316"
+        android:pathData="M56.5,55.5h7.5a1.5,1.5 0 0 1 1.5,1.5v7.5a1.5,1.5 0 0 1 -1.5,1.5h-7.5a1.5,1.5 0 0 1 -1.5,-1.5v-7.5a1.5,1.5 0 0 1 1.5,-1.5z" />
 </vector>
