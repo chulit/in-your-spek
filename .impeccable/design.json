@@ -1,7 +1,7 @@
 {
   "schemaVersion": 2,
   "generatedAt": "2026-12-27T12:18:00Z",
-  "title": "Design System: DevSpec",
+  "title": "Design System: YourSpec",
   "extensions": {
     "colorMeta": {
       "technical-blue-dark": {
@@ -234,7 +234,7 @@
   ],
   "narrative": {
     "northStar": "The Quiet Instrument",
-    "overview": "DevSpec is designed like a calibrated laboratory instrument you can carry in your pocket: calm, legible, and free of decorative noise. Every surface serves real hardware telemetry rather than competing for attention, allowing live metrics—CPU clocks, memory pressure, battery current, thermal load—to stand out naturally against quiet neutral slate planes.\n\nThe system deliberately rejects neon cyber-telemetry aesthetics: no glowing borders, no dark-blue glassmorphism gradients, no eyebrow/kicker labels stacked above headings, no rainbow icon boxes, and no decorative ring gauges. Hierarchy comes from proportion, whitespace, tabular numerals, and a single restrained accent that gracefully yields to Material You Dynamic Color when enabled.",
+    "overview": "YourSpec is designed like a calibrated laboratory instrument you can carry in your pocket: calm, legible, and free of decorative noise. Every surface serves real hardware telemetry rather than competing for attention, allowing live metrics—CPU clocks, memory pressure, battery current, thermal load—to stand out naturally against quiet neutral slate planes.\n\nThe system deliberately rejects neon cyber-telemetry aesthetics: no glowing borders, no dark-blue glassmorphism gradients, no eyebrow/kicker labels stacked above headings, no rainbow icon boxes, and no decorative ring gauges. Hierarchy comes from proportion, whitespace, tabular numerals, and a single restrained accent that gracefully yields to Material You Dynamic Color when enabled.",
     "keyCharacteristics": [
       "Flat Material 3 tonal hierarchy with zero hard drop shadows.",
       "One calm primary accent (Technical Blue) that adapts automatically to Dynamic Color on Android 12+.",

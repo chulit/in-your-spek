@@ -1,5 +1,5 @@
 ---
-name: DevSpec
+name: YourSpec
 description: Calm, precision Android hardware and system diagnostics built on flat Material 3 tonal surfaces.
 colors:
   technical-blue-dark: "#93C5FD"
@@ -108,12 +108,12 @@ components:
     padding: "3dp 8dp"
 ---
 
-# Design System: DevSpec
+# Design System: YourSpec
 
 ## Overview
 **Creative North Star: "The Quiet Instrument"**
 
-DevSpec is designed like a calibrated laboratory instrument you can carry in your pocket: calm, legible, and free of decorative noise. Every surface serves real hardware telemetry rather than competing for attention, allowing live metrics—CPU clocks, memory pressure, battery current, thermal load—to stand out naturally against quiet neutral slate planes.
+YourSpec is designed like a calibrated laboratory instrument you can carry in your pocket: calm, legible, and free of decorative noise. Every surface serves real hardware telemetry rather than competing for attention, allowing live metrics—CPU clocks, memory pressure, battery current, thermal load—to stand out naturally against quiet neutral slate planes.
 
 The system deliberately rejects neon cyber-telemetry aesthetics: no glowing borders, no dark-blue glassmorphism gradients, no eyebrow/kicker labels stacked above headings, no rainbow icon boxes, and no decorative ring gauges. Hierarchy comes from proportion, whitespace, tabular numerals, and a single restrained accent that gracefully yields to Material You Dynamic Color when enabled.
 
@@ -169,7 +169,7 @@ A restrained neutral-slate base paired with one calm blue accent and strict sema
 - **Thumb-zone primary actions:** Export actions (`Share report`, `Export JSON`) sit at the bottom of the Dashboard in full-width `52.dp` buttons.
 
 ## Elevation & Depth
-DevSpec uses **flat tonal layering** with **no hard drop shadows** and no glowing borders. Depth is communicated strictly through surface value shifts between the Slate Canvas, elevated Slate Surface cards (`tonalElevation = 1.dp`), and inset Slate Surface Variant tracks/tiles.
+YourSpec uses **flat tonal layering** with **no hard drop shadows** and no glowing borders. Depth is communicated strictly through surface value shifts between the Slate Canvas, elevated Slate Surface cards (`tonalElevation = 1.dp`), and inset Slate Surface Variant tracks/tiles.
 
 ### Named Rules
 **The Hairline Rule.** Separate rows inside a `TonalGroup` with a single `0.5.dp` `HorizontalDivider` using `outlineVariant`; never nest bordered boxes inside cards.

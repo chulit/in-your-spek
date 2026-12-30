@@ -22,5 +22,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "DevSpec"
+rootProject.name = "YourSpec"
 include(":app")

@@ -1,4 +1,4 @@
-# DevSpec (`id.devspec.app`)
+# YourSpec (`id.yourspec.app`)
 
 Native Android hardware & system diagnostics app built with **Kotlin** and **Jetpack Compose (Material 3)** — clean, lightweight, and ad-free.
 
@@ -45,7 +45,7 @@ Native Android hardware & system diagnostics app built with **Kotlin** and **Jet
 - **Curated Offline SoC Database:** Maps raw platform IDs (Snapdragon, Dimensity, Tensor, Exynos) to commercial names, process nodes, GPUs, and core layouts.
 - **GPU Benchmark & Reference Rankings:** Offscreen OpenGL ES 2.0 shader benchmark + offline reference tier comparison.
 - **Appearance Settings:** Persistent **Dark Mode** and Material You **Dynamic Color** toggles (in **More → Appearance**).
-- **GitHub Actions CI:** Automatic unit test + debug APK build workflow (`.github/workflows/android.yml`) uploading `devspec-debug-apk` artifacts.
+- **GitHub Actions CI:** Automatic unit test + debug APK build workflow (`.github/workflows/android.yml`) uploading `yourspec-debug-apk` artifacts.
 
 ## Tech Stack
 - **Language:** Kotlin `2.0.21`

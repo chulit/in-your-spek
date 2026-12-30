@@ -43,17 +43,17 @@
         android:required="false" />
 
     <application
-        android:name=".DevSpecApp"
+        android:name=".YourSpecApp"
         android:allowBackup="false"
         android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"
         android:roundIcon="@mipmap/ic_launcher_round"
         android:supportsRtl="true"
-        android:theme="@style/Theme.DevSpec">
+        android:theme="@style/Theme.YourSpec">
         <activity
             android:name=".MainActivity"
             android:exported="true"
-            android:theme="@style/Theme.DevSpec">
+            android:theme="@style/Theme.YourSpec">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
@@ -90,7 +90,7 @@
         </receiver>
 
         <receiver
-            android:name=".widget.DevSpecCompactWidgetProvider"
+            android:name=".widget.YourSpecCompactWidgetProvider"
             android:exported="true"
             android:label="@string/widget_compact_label">
             <intent-filter>
@@ -98,11 +98,11 @@
             </intent-filter>
             <meta-data
                 android:name="android.appwidget.provider"
-                android:resource="@xml/devspec_widget_compact_info" />
+                android:resource="@xml/yourspec_widget_compact_info" />
         </receiver>
 
         <receiver
-            android:name=".widget.DevSpecWidgetProvider"
+            android:name=".widget.YourSpecWidgetProvider"
             android:exported="true"
             android:label="@string/widget_bar_label">
             <intent-filter>
@@ -110,11 +110,11 @@
             </intent-filter>
             <meta-data
                 android:name="android.appwidget.provider"
-                android:resource="@xml/devspec_widget_info" />
+                android:resource="@xml/yourspec_widget_info" />
         </receiver>
 
         <receiver
-            android:name=".widget.DevSpecSquareWidgetProvider"
+            android:name=".widget.YourSpecSquareWidgetProvider"
             android:exported="true"
             android:label="@string/widget_square_label">
             <intent-filter>
@@ -122,11 +122,11 @@
             </intent-filter>
             <meta-data
                 android:name="android.appwidget.provider"
-                android:resource="@xml/devspec_widget_square_info" />
+                android:resource="@xml/yourspec_widget_square_info" />
         </receiver>
 
         <receiver
-            android:name=".widget.DevSpecLargeWidgetProvider"
+            android:name=".widget.YourSpecLargeWidgetProvider"
             android:exported="true"
             android:label="@string/widget_large_label">
             <intent-filter>
@@ -134,7 +134,7 @@
             </intent-filter>
             <meta-data
                 android:name="android.appwidget.provider"
-                android:resource="@xml/devspec_widget_large_info" />
+                android:resource="@xml/yourspec_widget_large_info" />
         </receiver>
         <provider
             android:name="androidx.core.content.FileProvider"

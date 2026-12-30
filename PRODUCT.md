@@ -10,7 +10,7 @@ android
 Primary users are Android power users and enthusiasts who monitor their phone's hardware specifications, temperatures, CPU frequencies, battery health/drain, and overall performance in daily use. Secondary use cases include checking hardware condition via built-in tests and inspecting device/OS details for troubleshooting or sharing reports.
 
 ## Product Purpose
-DevSpec (`id.devspec.app`) is a lightweight, ad-free Android hardware and system diagnostics app that surfaces accurate, real-time device telemetry, static hardware/OS specifications, battery history, benchmarks, and interactive hardware checks in one place. Success means users can inspect accurate readings at a glance (including dynamic OEM marketing names and commercial SoC names) without bloat, ads, or unnecessary permissions.
+YourSpec (`id.yourspec.app`) is a lightweight, ad-free Android hardware and system diagnostics app that surfaces accurate, real-time device telemetry, static hardware/OS specifications, battery history, benchmarks, and interactive hardware checks in one place. Success means users can inspect accurate readings at a glance (including dynamic OEM marketing names and commercial SoC names) without bloat, ads, or unnecessary permissions.
 
 ## Positioning
 Lightweight, free, ad-free, and fully local/offline-first Android diagnostics with zero telemetry tracking, small per-ABI signed release APKs, and direct in-app OTA updates from GitHub Releases (`chulit/in-your-spek`).
@@ -29,13 +29,13 @@ Lightweight, free, ad-free, and fully local/offline-first Android diagnostics wi
 - **Distribution:** Do not share APK links/paths directly in chat; releases are distributed via GitHub Releases and in-app OTA updates.
 
 ## Brand Commitments
-- **Name:** DevSpec (`id.devspec.app`)
+- **Name:** YourSpec (`id.yourspec.app`)
 - **Repository:** `https://github.com/chulit/in-your-spek`
 - **Voice:** Clear, direct, technical without jargon bloat; accurate labeling (never fabricate readings unavailable due to Android OS restrictions — mark them as `N/A` or `Restricted`).
 
 ## Evidence on Hand
-- Codebase: `/home/antigravity/DevSpec` (Kotlin + Jetpack Compose, 17 passing unit tests across `BatteryHistoryDbTest`, `BrandAndOtaTest`, `DeviceFormattersTest`, `DeviceReportBuilderTest`, `SocAndRankingsTest`, and `UpdateCheckerTest`).
-- Documentation: `/home/antigravity/DevSpec/README.md`.
+- Codebase: `/home/antigravity/YourSpec` (Kotlin + Jetpack Compose, 17 passing unit tests across `BatteryHistoryDbTest`, `BrandAndOtaTest`, `DeviceFormattersTest`, `DeviceReportBuilderTest`, `SocAndRankingsTest`, and `UpdateCheckerTest`).
+- Documentation: `/home/antigravity/YourSpec/README.md`.
 - Real device verification context: Tested on modern POCO device (Android 17 / API 37, `MT6991Z` → Dimensity 9500s, `arm64-v8a`), informing dynamic `DeviceNameResolver` and `SocDatabase` entries.
 - No marketing testimonials, store ratings, or external analytics claims exist (do not fabricate).
 
