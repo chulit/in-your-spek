@@ -29,6 +29,8 @@ import android.view.WindowManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
@@ -43,9 +45,11 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -325,13 +329,19 @@ fun TestsScreen(viewModel: DeviceViewModel? = null) {
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        // Hero Diagnostics Summary Card
+        // Hero Diagnostics Summary Card (17-cell interactive matrix)
         item(key = "tests_hero", contentType = "hero") {
             DiagnosticsSummaryHero(
                 total = totalCount,
                 passed = passedCount,
                 failed = failedCount,
                 notRun = notRunCount,
+                statuses = statuses,
+                expandedId = expandedId,
+                onSelectTest = { id ->
+                    category = TestCategory.ALL
+                    expandedId = if (expandedId == id) null else id
+                },
                 onReset = { resetAll() }
             )
         }
@@ -751,17 +761,34 @@ private fun DiagnosticsSummaryHero(
     passed: Int,
     failed: Int,
     notRun: Int,
+    statuses: Map<HardwareTestId, TestStatus>,
+    expandedId: HardwareTestId?,
+    onSelectTest: (HardwareTestId) -> Unit,
     onReset: () -> Unit
 ) {
     val checked = passed + failed
-    val passFrac = if (total > 0) passed.toFloat() / total else 0f
-    val failFrac = if (total > 0) failed.toFloat() / total else 0f
-    val animPass by animateFloatAsState(targetValue = passFrac * 360f, animationSpec = tween(320), label = "pass_arc")
-    val animFail by animateFloatAsState(targetValue = failFrac * 360f, animationSpec = tween(320), label = "fail_arc")
-
+    val pct = if (total > 0) ((checked * 100f) / total).toInt() else 0
+    val accent = MaterialTheme.colorScheme.primary
     val passColor = MaterialTheme.colorScheme.tertiary
     val failColor = MaterialTheme.colorScheme.error
     val trackColor = MaterialTheme.colorScheme.surfaceVariant
+
+    val badgeLabel = when {
+        checked == 0 -> "Ready"
+        failed > 0 -> "$failed issue${if (failed == 1) "" else "s"}"
+        checked == total -> "All clear"
+        else -> "$pct% done"
+    }
+    val badgeBg = when {
+        failed > 0 -> failColor.copy(alpha = 0.14f)
+        checked == total && checked > 0 -> passColor.copy(alpha = 0.16f)
+        else -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f)
+    }
+    val badgeFg = when {
+        failed > 0 -> failColor
+        checked == total && checked > 0 -> passColor
+        else -> MaterialTheme.colorScheme.onPrimaryContainer
+    }
 
     Surface(
         modifier = Modifier.fillMaxWidth(),
@@ -770,74 +797,57 @@ private fun DiagnosticsSummaryHero(
         tonalElevation = 1.dp
     ) {
         Column(modifier = Modifier.padding(18.dp)) {
+            // Top header: Score readout + Status badge + optional Reset
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Box(
-                    modifier = Modifier.size(86.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Canvas(modifier = Modifier.fillMaxSize()) {
-                        val stroke = 9.dp.toPx()
-                        drawArc(
-                            color = trackColor,
-                            startAngle = 0f,
-                            sweepAngle = 360f,
-                            useCenter = false,
-                            style = Stroke(width = stroke, cap = StrokeCap.Round)
-                        )
-                        if (animPass > 0f) {
-                            drawArc(
-                                color = passColor,
-                                startAngle = -90f,
-                                sweepAngle = animPass,
-                                useCenter = false,
-                                style = Stroke(width = stroke, cap = StrokeCap.Round)
-                            )
-                        }
-                        if (animFail > 0f) {
-                            drawArc(
-                                color = failColor,
-                                startAngle = -90f + animPass,
-                                sweepAngle = animFail,
-                                useCenter = false,
-                                style = Stroke(width = stroke, cap = StrokeCap.Round)
-                            )
-                        }
-                    }
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "HARDWARE CHECK",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = accent,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Row(verticalAlignment = Alignment.Bottom) {
                         Text(
                             text = "$checked",
-                            style = MaterialTheme.typography.headlineSmall.copy(fontFeatureSettings = "tnum"),
+                            style = MaterialTheme.typography.displaySmall.copy(fontFeatureSettings = "tnum"),
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onSurface
                         )
+                        Spacer(modifier = Modifier.width(6.dp))
                         Text(
-                            text = "of $total",
-                            style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            text = "/ $total tests",
+                            style = MaterialTheme.typography.titleSmall.copy(fontFeatureSettings = "tnum"),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(bottom = 7.dp)
                         )
                     }
                 }
 
-                Spacer(modifier = Modifier.width(18.dp))
-
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = badgeBg
                 ) {
-                    StatusLegendRow(Icons.Rounded.CheckCircle, passColor, "$passed", "Passed")
-                    StatusLegendRow(Icons.Rounded.Cancel, failColor, "$failed", "Failed")
-                    StatusLegendRow(Icons.Rounded.HelpOutline, MaterialTheme.colorScheme.onSurfaceVariant, "$notRun", "Not run")
+                    Text(
+                        text = badgeLabel,
+                        style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                        fontWeight = FontWeight.SemiBold,
+                        color = badgeFg,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                    )
                 }
 
                 if (checked > 0) {
-                    IconButton(onClick = onReset) {
+                    Spacer(modifier = Modifier.width(4.dp))
+                    IconButton(onClick = onReset, modifier = Modifier.size(36.dp)) {
                         Icon(
                             imageVector = Icons.Rounded.RestartAlt,
                             contentDescription = "Reset tests",
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(20.dp)
                         )
                     }
                 }
@@ -845,48 +855,126 @@ private fun DiagnosticsSummaryHero(
 
             Spacer(modifier = Modifier.height(14.dp))
 
-            // Multi-segment horizontal completion strip
-            Canvas(
+            // 17-Slot Interactive Hardware Status Matrix (1 capsule per real test)
+            Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(7.dp)
-                    .clip(RoundedCornerShape(4.dp))
+                    .height(34.dp),
+                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                verticalAlignment = Alignment.Bottom
             ) {
-                drawRect(color = trackColor)
-                val pw = size.width * passFrac
-                val fw = size.width * failFrac
-                if (pw > 0f) {
-                    drawRect(color = passColor, size = androidx.compose.ui.geometry.Size(pw, size.height))
-                }
-                if (fw > 0f) {
-                    drawRect(
-                        color = failColor,
-                        topLeft = Offset(pw, 0f),
-                        size = androidx.compose.ui.geometry.Size(fw, size.height)
+                HardwareTestId.entries.forEach { id ->
+                    val st = statuses[id] ?: TestStatus.NOT_RUN
+                    val isSelected = expandedId == id
+                    val targetHeight = when {
+                        st == TestStatus.PASSED -> 32.dp
+                        st == TestStatus.FAILED -> 22.dp
+                        isSelected -> 20.dp
+                        else -> 12.dp
+                    }
+                    val targetColor = when {
+                        st == TestStatus.PASSED -> passColor
+                        st == TestStatus.FAILED -> failColor
+                        isSelected -> accent
+                        else -> trackColor
+                    }
+                    val animHeight by animateDpAsState(
+                        targetValue = targetHeight,
+                        animationSpec = tween(220),
+                        label = "matrix_h_${id.name}"
                     )
+                    val animColor by animateColorAsState(
+                        targetValue = targetColor,
+                        animationSpec = tween(200),
+                        label = "matrix_c_${id.name}"
+                    )
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
+                            .clickable(role = Role.Button) { onSelectTest(id) },
+                        contentAlignment = Alignment.BottomCenter
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(animHeight)
+                                .clip(RoundedCornerShape(6.dp))
+                                .background(animColor)
+                        )
+                    }
                 }
+            }
+
+            Spacer(modifier = Modifier.height(14.dp))
+
+            // Bottom 3-column equal-height KPI tiles
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(IntrinsicSize.Max),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                DiagnosticsKpiTile(
+                    dotColor = passColor,
+                    count = "$passed",
+                    label = "Passed",
+                    modifier = Modifier.weight(1f).fillMaxHeight()
+                )
+                DiagnosticsKpiTile(
+                    dotColor = failColor,
+                    count = "$failed",
+                    label = "Failed",
+                    modifier = Modifier.weight(1f).fillMaxHeight()
+                )
+                DiagnosticsKpiTile(
+                    dotColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f),
+                    count = "$notRun",
+                    label = "Remaining",
+                    modifier = Modifier.weight(1f).fillMaxHeight()
+                )
             }
         }
     }
 }
 
 @Composable
-private fun StatusLegendRow(icon: ImageVector, tint: Color, count: String, label: String) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Icon(imageVector = icon, contentDescription = null, tint = tint, modifier = Modifier.size(16.dp))
-        Spacer(modifier = Modifier.width(8.dp))
-        Text(
-            text = count,
-            style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"),
-            fontWeight = FontWeight.SemiBold,
-            color = MaterialTheme.colorScheme.onSurface
-        )
-        Spacer(modifier = Modifier.width(5.dp))
-        Text(
-            text = label,
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
+private fun DiagnosticsKpiTile(
+    dotColor: Color,
+    count: String,
+    label: String,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        modifier = modifier,
+        shape = RoundedCornerShape(14.dp),
+        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.52f)
+    ) {
+        Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    modifier = Modifier
+                        .size(7.dp)
+                        .clip(CircleShape)
+                        .background(dotColor)
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(
+                text = count,
+                style = MaterialTheme.typography.titleLarge.copy(fontFeatureSettings = "tnum"),
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+        }
     }
 }
 
