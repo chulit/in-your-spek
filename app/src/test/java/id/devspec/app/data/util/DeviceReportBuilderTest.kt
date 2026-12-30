@@ -72,7 +72,7 @@ class DeviceReportBuilderTest {
         )
 
         val report = DeviceReportBuilder.buildTextReport(hw, sys, bat)
-        assertTrue(report.contains("DevSpec Device Report"))
+        assertTrue(report.contains("Your spec Device Report"))
         assertTrue(report.contains("Snapdragon Test"))
         assertTrue(report.contains("Pixel Test"))
         assertTrue(report.contains("82%"))

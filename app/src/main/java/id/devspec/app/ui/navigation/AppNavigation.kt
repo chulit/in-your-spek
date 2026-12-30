@@ -156,7 +156,7 @@ fun DevSpecNavHost(
                 TopAppBar(
                     title = {
                         Text(
-                            text = if (currentScreen == DevSpecRoute.DASHBOARD) "DevSpec" else currentScreen.title,
+                            text = if (currentScreen == DevSpecRoute.DASHBOARD) "Your spec" else currentScreen.title,
                             style = MaterialTheme.typography.titleLarge,
                             fontWeight = FontWeight.SemiBold
                         )

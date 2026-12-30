@@ -16,7 +16,7 @@ object DeviceReportBuilder {
         sys: SystemInfo?,
         bat: BatteryInfo?
     ): String = buildString {
-        appendLine("=== DevSpec Device Report ===")
+        appendLine("=== Your spec Device Report ===")
         if (sys != null) {
             appendLine()
             appendLine("[System]")

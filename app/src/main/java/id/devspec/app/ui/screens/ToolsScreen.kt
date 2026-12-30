@@ -577,7 +577,7 @@ fun ToolsScreen(viewModel: DeviceViewModel) {
                     trailingText = "4 sizes"
                 ) {
                     Text(
-                        text = "Long-press your home screen → Widgets → DevSpec to choose Compact (2×1), Bar (4×1), Card (2×2), or Dashboard (4×2). Tap ↻ to refresh instantly.",
+                        text = "Long-press your home screen → Widgets → Your spec to choose Compact (2×1), Bar (4×1), Card (2×2), or Dashboard (4×2). Tap ↻ to refresh instantly.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )

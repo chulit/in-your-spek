@@ -113,7 +113,7 @@ class FloatingMonitorService : Service() {
         }
 
         val tv = TextView(this).apply {
-            text = "DevSpec..."
+            text = "Your spec..."
             setTextColor(Color.parseColor("#38BDF8"))
             textSize = 11f
             typeface = Typeface.MONOSPACE
@@ -235,7 +235,7 @@ class FloatingMonitorService : Service() {
             Notification.Builder(this)
         }
         return builder
-            .setContentTitle("DevSpec Floating Monitor")
+            .setContentTitle("Your spec Floating Monitor")
             .setContentText("Live hardware overlay is active")
             .setSmallIcon(android.R.drawable.ic_menu_info_details)
             .setContentIntent(openIntent)

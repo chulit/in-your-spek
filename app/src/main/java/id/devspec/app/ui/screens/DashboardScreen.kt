@@ -468,7 +468,7 @@ fun DashboardScreen(
                         val report = DeviceReportBuilder.buildTextReport(hw, sys, bat)
                         val sendIntent = Intent(Intent.ACTION_SEND).apply {
                             type = "text/plain"
-                            putExtra(Intent.EXTRA_SUBJECT, "DevSpec Report - ${data.deviceName}")
+                            putExtra(Intent.EXTRA_SUBJECT, "Your spec Report - ${data.deviceName}")
                             putExtra(Intent.EXTRA_TEXT, report)
                         }
                         context.startActivity(Intent.createChooser(sendIntent, "Share Device Report"))
@@ -492,7 +492,7 @@ fun DashboardScreen(
                         val json = DeviceReportBuilder.buildJsonReport(hw, sys, bat)
                         val sendIntent = Intent(Intent.ACTION_SEND).apply {
                             type = "application/json"
-                            putExtra(Intent.EXTRA_SUBJECT, "DevSpec Report JSON - ${data.deviceName}")
+                            putExtra(Intent.EXTRA_SUBJECT, "Your spec Report JSON - ${data.deviceName}")
                             putExtra(Intent.EXTRA_TEXT, json)
                         }
                         context.startActivity(Intent.createChooser(sendIntent, "Share JSON Report"))

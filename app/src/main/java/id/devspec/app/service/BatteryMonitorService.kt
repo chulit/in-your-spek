@@ -181,7 +181,7 @@ class BatteryMonitorService : Service() {
         )
         return NotificationCompat.Builder(this, CHANNEL_ONGOING)
             .setSmallIcon(R.drawable.ic_launcher_foreground)
-            .setContentTitle("DevSpec Battery Monitor")
+            .setContentTitle("Your spec Battery Monitor")
             .setContentText(contentText)
             .setOngoing(true)
             .setSilent(true)

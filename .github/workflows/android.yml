@@ -59,7 +59,7 @@ jobs:
       - name: Upload Release APKs (per ABI) as artifact
         uses: actions/upload-artifact@v4
         with:
-          name: devspec-release-apks
+          name: yourspec-release-apks
           path: app/build/outputs/apk/release/*.apk
 
       - name: Publish GitHub Release
@@ -67,6 +67,6 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ steps.version.outputs.tag }}
-          name: DevSpec ${{ steps.version.outputs.tag }}
+          name: Your spec ${{ steps.version.outputs.tag }}
           generate_release_notes: true
           files: app/build/outputs/apk/release/*.apk

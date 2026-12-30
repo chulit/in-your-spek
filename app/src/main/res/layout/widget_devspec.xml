@@ -58,7 +58,7 @@
                 android:ellipsize="end"
                 android:fontFamily="sans-serif-medium"
                 android:maxLines="1"
-                android:text="DevSpec"
+                android:text="Your spec"
                 android:textColor="@color/widget_ink"
                 android:textSize="11.5sp"
                 android:textStyle="bold" />

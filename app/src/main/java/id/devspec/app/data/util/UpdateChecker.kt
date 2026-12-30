@@ -33,7 +33,7 @@ object UpdateChecker {
             connectTimeout = 8_000
             readTimeout = 8_000
             setRequestProperty("Accept", "application/vnd.github+json")
-            setRequestProperty("User-Agent", "DevSpec/$currentVersion")
+            setRequestProperty("User-Agent", "YourSpec/$currentVersion")
         }
 
         val code = conn.responseCode
@@ -59,7 +59,7 @@ object UpdateChecker {
         val root = JSONObject(jsonBody)
         val tagName = root.optString("tag_name", "").trim()
         val latestVersion = normalizeVersion(tagName)
-        val releaseName = root.optString("name", tagName).ifBlank { "DevSpec $tagName" }
+        val releaseName = root.optString("name", tagName).ifBlank { "Your spec $tagName" }
         val notes = root.optString("body", "").trim()
         val htmlUrl = root.optString(
             "html_url",
@@ -80,7 +80,10 @@ object UpdateChecker {
         }
 
         val (matchedAbi, apkUrl) = selectBestApkAsset(apkAssets, supportedAbis)
-        val hasUpdate = isNewerVersion(currentVersion, latestVersion)
+        val isLegacyDevSpecRelease =
+            releaseName.contains("DevSpec", ignoreCase = true) &&
+                apkAssets.none { (name, _) -> name.startsWith("YourSpec", ignoreCase = true) }
+        val hasUpdate = !isLegacyDevSpecRelease && isNewerVersion(currentVersion, latestVersion)
 
         return AppUpdateInfo(
             currentVersion = normalizeVersion(currentVersion),

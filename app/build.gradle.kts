@@ -4,8 +4,8 @@ plugins {
     alias(libs.plugins.kotlin.compose)
 }
 
-val semVerMajor = 2
-val semVerMinor = 37
+val semVerMajor = 1
+val semVerMinor = 0
 val semVerPatch = 0
 val appVersionName = "$semVerMajor.$semVerMinor.$semVerPatch"
 val appVersionCode = semVerMajor * 10000 + semVerMinor * 100 + semVerPatch
@@ -16,7 +16,7 @@ android {
     buildToolsVersion = "35.0.0"
 
     defaultConfig {
-        applicationId = "id.devspec.app"
+        applicationId = "id.yourspec.app"
         minSdk = 24
         targetSdk = 35
         versionCode = appVersionCode
@@ -69,7 +69,7 @@ android {
             .map { it as com.android.build.gradle.internal.api.BaseVariantOutputImpl }
             .forEach { output ->
                 val abi = output.getFilter(com.android.build.OutputFile.ABI) ?: "universal"
-                output.outputFileName = "DevSpec-v${appVersionName}-${abi}-${variant.buildType.name}.apk"
+                output.outputFileName = "YourSpec-v${appVersionName}-${abi}-${variant.buildType.name}.apk"
             }
     }
 

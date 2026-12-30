@@ -240,7 +240,7 @@ fun MoreMenuScreen(
                                 Button(
                                     onClick = {
                                         if (!OtaUpdater.canInstallUnknownApps(context)) {
-                                            otaStatusMessage = "Allow 'Install unknown apps' for DevSpec, then tap Install again."
+                                            otaStatusMessage = "Allow 'Install unknown apps' for Your spec, then tap Install again."
                                             context.startActivity(OtaUpdater.buildInstallPermissionIntent(context))
                                         } else {
                                             OtaUpdater.launchInstaller(context, readyApk)
@@ -255,14 +255,14 @@ fun MoreMenuScreen(
                                 Button(
                                     onClick = {
                                         if (!OtaUpdater.canInstallUnknownApps(context)) {
-                                            otaStatusMessage = "Allow 'Install unknown apps' for DevSpec first, then try again."
+                                            otaStatusMessage = "Allow 'Install unknown apps' for Your spec first, then try again."
                                             context.startActivity(OtaUpdater.buildInstallPermissionIntent(context))
                                             return@Button
                                         }
                                         downloadingOta = true
                                         updateError = null
                                         otaStatusMessage = null
-                                        val fileName = "DevSpec-v${info.latestVersion}-${info.matchedAbi ?: "update"}.apk"
+                                        val fileName = "YourSpec-v${info.latestVersion}-${info.matchedAbi ?: "update"}.apk"
                                         scope.launch {
                                             val res = OtaUpdater.downloadApk(
                                                 context = context,

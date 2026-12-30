@@ -130,7 +130,7 @@ object OtaUpdater {
                 instanceFollowRedirects = true
                 connectTimeout = 15_000
                 readTimeout = 30_000
-                setRequestProperty("User-Agent", "DevSpec-OTA")
+                setRequestProperty("User-Agent", "YourSpec-OTA")
             }
             val code = conn.responseCode
             if (code in listOf(

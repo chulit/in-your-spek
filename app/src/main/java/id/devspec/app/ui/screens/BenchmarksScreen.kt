@@ -228,7 +228,7 @@ fun BenchmarksScreen(viewModel: DeviceViewModel) {
                             onRunAgain = { viewModel.startSuiteBenchmark(context, selectedMode) },
                             onShare = {
                                 val summary = buildString {
-                                    appendLine("DevSpec Benchmark (${r.mode.label}) — ${brandStyle.displayTitle}")
+                                    appendLine("Your spec Benchmark (${r.mode.label}) — ${brandStyle.displayTitle}")
                                     appendLine("SoC: $socName")
                                     appendLine("Overall: %,d".format(Locale.US, r.overallScore))
                                     appendLine("CPU: %,d | Memory: %,d | Disk: %,d | GPU: %,d".format(

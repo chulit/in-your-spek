@@ -1,7 +1,7 @@
 <resources>
-    <string name="app_name">DevSpec</string>
-    <string name="widget_compact_label">DevSpec Compact (2×1)</string>
-    <string name="widget_bar_label">DevSpec Bar (4×1)</string>
-    <string name="widget_square_label">DevSpec Card (2×2)</string>
-    <string name="widget_large_label">DevSpec Dashboard (4×2)</string>
+    <string name="app_name">Your spec</string>
+    <string name="widget_compact_label">Your spec Compact (2×1)</string>
+    <string name="widget_bar_label">Your spec Bar (4×1)</string>
+    <string name="widget_square_label">Your spec Card (2×2)</string>
+    <string name="widget_large_label">Your spec Dashboard (4×2)</string>
 </resources>

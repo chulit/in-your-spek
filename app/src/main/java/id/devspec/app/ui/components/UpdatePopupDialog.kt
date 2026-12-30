@@ -205,7 +205,7 @@ fun UpdatePopupDialog(
                         )
                         Spacer(modifier = Modifier.height(2.dp))
                         Text(
-                            text = updateInfo.releaseName.ifBlank { "DevSpec v${updateInfo.latestVersion}" },
+                            text = updateInfo.releaseName.ifBlank { "Your spec v${updateInfo.latestVersion}" },
                             style = MaterialTheme.typography.titleLarge,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onSurface,
@@ -403,7 +403,7 @@ fun UpdatePopupDialog(
                         Button(
                             onClick = {
                                 if (!OtaUpdater.canInstallUnknownApps(context)) {
-                                    statusMessage = "Allow 'Install unknown apps' for DevSpec, then tap Install again."
+                                    statusMessage = "Allow 'Install unknown apps' for Your spec, then tap Install again."
                                     context.startActivity(OtaUpdater.buildInstallPermissionIntent(context))
                                 } else {
                                     OtaUpdater.launchInstaller(context, readyApk)
@@ -427,7 +427,7 @@ fun UpdatePopupDialog(
                                 errorMessage = null
                                 statusMessage = null
                                 scope.launch {
-                                    val fileName = "DevSpec-v${updateInfo.latestVersion}-${updateInfo.matchedAbi ?: "app"}.apk"
+                                    val fileName = "YourSpec-v${updateInfo.latestVersion}-${updateInfo.matchedAbi ?: "app"}.apk"
                                     val res = OtaUpdater.downloadApk(
                                         context = context,
                                         urlString = url,
