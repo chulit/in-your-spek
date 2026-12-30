@@ -355,9 +355,9 @@ fun HardwareScreen(viewModel: DeviceViewModel) {
                 Spacer(modifier = Modifier.height(6.dp))
                 SectionHeader(title = "Storage")
                 StorageBreakdownCard(
-                    storageType = ext?.storageType ?: "UFS",
-                    filesystem = ext?.storageFilesystem ?: "f2fs",
-                    blockSizeBytes = ext?.storageBlockSizeBytes ?: 4096L,
+                    storageType = ext?.storageType?.takeIf { it.isNotBlank() } ?: "—",
+                    filesystem = ext?.storageFilesystem?.takeIf { it.isNotBlank() } ?: "—",
+                    blockSizeBytes = ext?.storageBlockSizeBytes ?: 0L,
                     dataTotalBytes = hw.storageTotalBytes,
                     dataUsedBytes = stoUsed,
                     dataFreeBytes = hw.storageAvailableBytes,

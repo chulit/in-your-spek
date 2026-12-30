@@ -48,7 +48,7 @@ data class HardwareExtendedDetails(
     val audioBufferFrames: Int?,
     val codecs: CodecSummary,
     val otherFeatures: List<FeatureFlag>,
-    val storageType: String = "UFS",
+    val storageType: String = "Unknown",
     val storageBlockSizeBytes: Long = 4096L,
     val systemTotalBytes: Long = 0L,
     val diskPartitions: List<DiskPartition> = emptyList()

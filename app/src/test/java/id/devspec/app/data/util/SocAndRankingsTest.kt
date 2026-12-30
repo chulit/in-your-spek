@@ -30,8 +30,8 @@ class SocAndRankingsTest {
 
     @Test
     fun benchmarkRankings_classifiesExpectedTiers() {
-        assertEquals("Top 5% — Flagship Tier", BenchmarkRankings.classifyCpuTier(6400))
-        assertEquals("Top 35% — Upper Mid-Range Tier", BenchmarkRankings.classifyCpuTier(3500))
-        assertEquals("Entry-Level Tier", BenchmarkRankings.classifyCpuTier(900))
+        assertEquals("Flagship class (local ref.)", BenchmarkRankings.classifyCpuTier(6400))
+        assertEquals("Upper Mid-Range class (local ref.)", BenchmarkRankings.classifyCpuTier(3500))
+        assertEquals("Entry-Level class (local ref.)", BenchmarkRankings.classifyCpuTier(900))
     }
 }

@@ -2202,14 +2202,18 @@ private fun AppBatteryDetailSheet(
 private fun MonitorHealthTab(info: BatteryInfo, summary: BatteryMonitorSummary?) {
     val accent = MaterialTheme.colorScheme.primary
     val track = MaterialTheme.colorScheme.surfaceVariant
-    val designMah = info.capacityEstimateMah ?: 5000
-    val nowMah = info.chargeCounterMah?.roundToInt() ?: (designMah * info.level / 100)
-    val estFullMah = if (info.chargeCounterMah != null && info.level >= 10) {
+    val designMah = info.capacityEstimateMah?.takeIf { it > 0 }
+    val nowMah = info.chargeCounterMah?.roundToInt()?.takeIf { it > 0 }
+    val estFullMah = if (designMah != null && info.chargeCounterMah != null && info.level >= 10) {
         ((info.chargeCounterMah / (info.level / 100f))).roundToInt().coerceIn(designMah / 2, designMah)
     } else {
-        (designMah * 0.96f).roundToInt()
+        null
     }
-    val healthPct = ((estFullMah.toFloat() / designMah.coerceAtLeast(1)) * 100).roundToInt().coerceIn(1, 100)
+    val healthPct = if (designMah != null && estFullMah != null) {
+        ((estFullMah.toFloat() / designMah) * 100).roundToInt().coerceIn(1, 100)
+    } else {
+        null
+    }
 
     val samples = summary?.samples.orEmpty()
     val maxTemp = samples.maxOfOrNull { it.tempC } ?: info.temperatureC
@@ -2246,7 +2250,7 @@ private fun MonitorHealthTab(info: BatteryInfo, summary: BatteryMonitorSummary?)
                             )
                         }
                         Text(
-                            text = "$healthPct%",
+                            text = healthPct?.let { "$it%" } ?: "—",
                             style = MaterialTheme.typography.headlineSmall.copy(fontFeatureSettings = "tnum"),
                             fontWeight = FontWeight.Bold,
                             color = accent
@@ -2255,8 +2259,16 @@ private fun MonitorHealthTab(info: BatteryInfo, summary: BatteryMonitorSummary?)
 
                     Spacer(modifier = Modifier.height(14.dp))
 
-                    val nowFrac = (nowMah.toFloat() / designMah.coerceAtLeast(1)).coerceIn(0.05f, 1f)
-                    val fullFrac = (estFullMah.toFloat() / designMah.coerceAtLeast(1)).coerceIn(nowFrac, 1f)
+                    val nowFrac = if (designMah != null && nowMah != null) {
+                        (nowMah.toFloat() / designMah).coerceIn(0.05f, 1f)
+                    } else {
+                        (info.level / 100f).coerceIn(0.05f, 1f)
+                    }
+                    val fullFrac = if (designMah != null && estFullMah != null) {
+                        (estFullMah.toFloat() / designMah).coerceIn(nowFrac, 1f)
+                    } else {
+                        1f
+                    }
 
                     Canvas(
                         modifier = Modifier
@@ -2266,9 +2278,9 @@ private fun MonitorHealthTab(info: BatteryInfo, summary: BatteryMonitorSummary?)
                         val r = CornerRadius(8.dp.toPx(), 8.dp.toPx())
                         drawRoundRect(color = track, cornerRadius = r)
 
-                        // Hatched wear zone (fullFrac..1f)
+                        // Hatched wear zone (fullFrac..1f) only when real estimated capacity exists
                         val wearStart = size.width * fullFrac
-                        if (wearStart < size.width - 2.dp.toPx()) {
+                        if (estFullMah != null && wearStart < size.width - 2.dp.toPx()) {
                             clipRect(left = wearStart, top = 0f, right = size.width, bottom = size.height) {
                                 var x = wearStart - size.height
                                 while (x < size.width + size.height) {
@@ -2291,13 +2303,15 @@ private fun MonitorHealthTab(info: BatteryInfo, summary: BatteryMonitorSummary?)
                         )
 
                         // Full capacity dashed marker
-                        drawLine(
-                            color = Color.White.copy(alpha = 0.9f),
-                            start = Offset(wearStart, 0f),
-                            end = Offset(wearStart, size.height),
-                            strokeWidth = 2.dp.toPx(),
-                            pathEffect = PathEffect.dashPathEffect(floatArrayOf(6f, 4f))
-                        )
+                        if (estFullMah != null) {
+                            drawLine(
+                                color = Color.White.copy(alpha = 0.9f),
+                                start = Offset(wearStart, 0f),
+                                end = Offset(wearStart, size.height),
+                                strokeWidth = 2.dp.toPx(),
+                                pathEffect = PathEffect.dashPathEffect(floatArrayOf(6f, 4f))
+                            )
+                        }
                     }
 
                     Spacer(modifier = Modifier.height(8.dp))
@@ -2306,12 +2320,12 @@ private fun MonitorHealthTab(info: BatteryInfo, summary: BatteryMonitorSummary?)
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         Text(
-                            text = String.format(Locale.US, "%,d mAh now", nowMah),
+                            text = nowMah?.let { String.format(Locale.US, "%,d mAh now", it) } ?: "${info.level}% charge",
                             style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         Text(
-                            text = String.format(Locale.US, "%,d mAh design", designMah),
+                            text = designMah?.let { String.format(Locale.US, "%,d mAh design", it) } ?: "Design unavailable",
                             style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -2337,13 +2351,21 @@ private fun MonitorHealthTab(info: BatteryInfo, summary: BatteryMonitorSummary?)
                     )
                     Spacer(modifier = Modifier.height(12.dp))
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        MonitorMiniTile("Estimated capacity", String.format(Locale.US, "%,d mAh", estFullMah), Modifier.weight(1f))
-                        MonitorMiniTile("Design capacity", String.format(Locale.US, "%,d mAh", designMah), Modifier.weight(1f))
+                        MonitorMiniTile(
+                            "Estimated capacity",
+                            estFullMah?.let { String.format(Locale.US, "%,d mAh", it) } ?: "—",
+                            Modifier.weight(1f)
+                        )
+                        MonitorMiniTile(
+                            "Design capacity",
+                            designMah?.let { String.format(Locale.US, "%,d mAh", it) } ?: "—",
+                            Modifier.weight(1f)
+                        )
                     }
                     Spacer(modifier = Modifier.height(8.dp))
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        MonitorMiniTile("Charge cycles", info.cycleCount?.toString() ?: "NA", Modifier.weight(1f))
-                        MonitorMiniTile("Technology", info.technology.ifBlank { "Li-ion" }, Modifier.weight(1f))
+                        MonitorMiniTile("Charge cycles", info.cycleCount?.toString() ?: "—", Modifier.weight(1f))
+                        MonitorMiniTile("Technology", info.technology.ifBlank { "—" }, Modifier.weight(1f))
                     }
                     Spacer(modifier = Modifier.height(8.dp))
                     MonitorMiniTile("Health status", info.health, Modifier.fillMaxWidth())

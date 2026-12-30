@@ -1755,7 +1755,7 @@ private fun DashboardQuickDetailDialog(
                                 )
                                 PopupStatTile(
                                     label = "Type",
-                                    value = hwDetails?.storageType?.ifBlank { "UFS" } ?: "UFS",
+                                    value = hwDetails?.storageType?.ifBlank { "—" } ?: "—",
                                     subtitle = hwDetails?.storageFilesystem?.ifBlank { null },
                                     modifier = Modifier.weight(1f).fillMaxHeight()
                                 )

@@ -21,10 +21,10 @@ object BenchmarkRankings {
     )
 
     fun classifyCpuTier(cpuMultiScore: Int): String = when {
-        cpuMultiScore >= 6000 -> "Top 5% — Flagship Tier"
-        cpuMultiScore >= 4600 -> "Top 15% — Upper Flagship Tier"
-        cpuMultiScore >= 3200 -> "Top 35% — Upper Mid-Range Tier"
-        cpuMultiScore >= 2000 -> "Top 65% — Mid-Range Tier"
-        else -> "Entry-Level Tier"
+        cpuMultiScore >= 6000 -> "Flagship class (local ref.)"
+        cpuMultiScore >= 4600 -> "Upper Flagship class (local ref.)"
+        cpuMultiScore >= 3200 -> "Upper Mid-Range class (local ref.)"
+        cpuMultiScore >= 2000 -> "Mid-Range class (local ref.)"
+        else -> "Entry-Level class (local ref.)"
     }
 }
