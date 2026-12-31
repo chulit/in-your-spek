@@ -1,10 +1,6 @@
 package id.yourspec.app.ui.theme
 
 import android.os.Build
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.tween
-import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.dynamicDarkColorScheme
@@ -60,40 +56,6 @@ private val LightColors = lightColorScheme(
     onError = Color.White
 )
 
-private val ThemeFadeSpec = tween<Color>(durationMillis = 360, easing = FastOutSlowInEasing)
-
-@Composable
-private fun animatedColor(target: Color, label: String): Color =
-    animateColorAsState(targetValue = target, animationSpec = ThemeFadeSpec, label = label).value
-
-@Composable
-private fun animateColorScheme(target: ColorScheme): ColorScheme = target.copy(
-    primary = animatedColor(target.primary, "theme_primary"),
-    onPrimary = animatedColor(target.onPrimary, "theme_onPrimary"),
-    primaryContainer = animatedColor(target.primaryContainer, "theme_primaryContainer"),
-    onPrimaryContainer = animatedColor(target.onPrimaryContainer, "theme_onPrimaryContainer"),
-    secondary = animatedColor(target.secondary, "theme_secondary"),
-    onSecondary = animatedColor(target.onSecondary, "theme_onSecondary"),
-    secondaryContainer = animatedColor(target.secondaryContainer, "theme_secondaryContainer"),
-    onSecondaryContainer = animatedColor(target.onSecondaryContainer, "theme_onSecondaryContainer"),
-    tertiary = animatedColor(target.tertiary, "theme_tertiary"),
-    background = animatedColor(target.background, "theme_background"),
-    onBackground = animatedColor(target.onBackground, "theme_onBackground"),
-    surface = animatedColor(target.surface, "theme_surface"),
-    onSurface = animatedColor(target.onSurface, "theme_onSurface"),
-    surfaceVariant = animatedColor(target.surfaceVariant, "theme_surfaceVariant"),
-    onSurfaceVariant = animatedColor(target.onSurfaceVariant, "theme_onSurfaceVariant"),
-    surfaceContainerLowest = animatedColor(target.surfaceContainerLowest, "theme_surfaceContainerLowest"),
-    surfaceContainerLow = animatedColor(target.surfaceContainerLow, "theme_surfaceContainerLow"),
-    surfaceContainer = animatedColor(target.surfaceContainer, "theme_surfaceContainer"),
-    surfaceContainerHigh = animatedColor(target.surfaceContainerHigh, "theme_surfaceContainerHigh"),
-    surfaceContainerHighest = animatedColor(target.surfaceContainerHighest, "theme_surfaceContainerHighest"),
-    outline = animatedColor(target.outline, "theme_outline"),
-    outlineVariant = animatedColor(target.outlineVariant, "theme_outlineVariant"),
-    error = animatedColor(target.error, "theme_error"),
-    onError = animatedColor(target.onError, "theme_onError")
-)
-
 @Composable
 fun YourSpecTheme(
     darkTheme: Boolean = true,
@@ -101,7 +63,7 @@ fun YourSpecTheme(
     content: @Composable () -> Unit
 ) {
     val context = LocalContext.current
-    val targetScheme = when {
+    val colorScheme = when {
         dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
             if (darkTheme) {
                 dynamicDarkColorScheme(context)
@@ -120,7 +82,7 @@ fun YourSpecTheme(
     }
 
     MaterialTheme(
-        colorScheme = animateColorScheme(targetScheme),
+        colorScheme = colorScheme,
         content = content
     )
 }

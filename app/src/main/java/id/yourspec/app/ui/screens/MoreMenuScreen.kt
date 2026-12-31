@@ -80,7 +80,7 @@ private val menuLinks = listOf(
     MenuLink(YourSpecRoute.SENSORS, "Sensors", "Device sensors & live waveform", Icons.Default.Sensors),
     MenuLink(YourSpecRoute.APPS, "Apps", "Installed packages & permissions", Icons.Default.Apps),
     MenuLink(YourSpecRoute.BENCHMARKS, "Benchmarks", "CPU, RAM, storage & GPU shader tests", Icons.Default.Speed),
-    MenuLink(YourSpecRoute.TESTS, "Hardware tests", "12 interactive checks including mic & biometrics", Icons.Default.Build)
+    MenuLink(YourSpecRoute.TESTS, "Hardware tests", "17 interactive checks including mic & biometrics", Icons.Default.Build)
 )
 
 @Composable
