@@ -3,8 +3,6 @@ package id.yourspec.app.ui.theme
 import android.os.Build
 import androidx.compose.animation.animateColor
 import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.FiniteAnimationSpec
-import androidx.compose.animation.core.Transition
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.updateTransition
 import androidx.compose.material3.ColorScheme
@@ -70,9 +68,7 @@ private data class ThemeKey(
     val dynamicColor: Boolean
 )
 
-private val themeColorSpec: Transition.Segment<ThemeKey>.() -> FiniteAnimationSpec<Color> = {
-    tween(durationMillis = 320, easing = FastOutSlowInEasing)
-}
+private val themeTween = tween<Color>(durationMillis = 320, easing = FastOutSlowInEasing)
 
 @Composable
 fun YourSpecTheme(
@@ -110,30 +106,30 @@ fun YourSpecTheme(
         label = "themeTransition"
     )
 
-    val primary by transition.animateColor(themeColorSpec, label = "primary") { schemeFor(it).primary }
-    val onPrimary by transition.animateColor(themeColorSpec, label = "onPrimary") { schemeFor(it).onPrimary }
-    val primaryContainer by transition.animateColor(themeColorSpec, label = "primaryContainer") { schemeFor(it).primaryContainer }
-    val onPrimaryContainer by transition.animateColor(themeColorSpec, label = "onPrimaryContainer") { schemeFor(it).onPrimaryContainer }
-    val secondary by transition.animateColor(themeColorSpec, label = "secondary") { schemeFor(it).secondary }
-    val onSecondary by transition.animateColor(themeColorSpec, label = "onSecondary") { schemeFor(it).onSecondary }
-    val secondaryContainer by transition.animateColor(themeColorSpec, label = "secondaryContainer") { schemeFor(it).secondaryContainer }
-    val onSecondaryContainer by transition.animateColor(themeColorSpec, label = "onSecondaryContainer") { schemeFor(it).onSecondaryContainer }
-    val tertiary by transition.animateColor(themeColorSpec, label = "tertiary") { schemeFor(it).tertiary }
-    val background by transition.animateColor(themeColorSpec, label = "background") { schemeFor(it).background }
-    val onBackground by transition.animateColor(themeColorSpec, label = "onBackground") { schemeFor(it).onBackground }
-    val surface by transition.animateColor(themeColorSpec, label = "surface") { schemeFor(it).surface }
-    val onSurface by transition.animateColor(themeColorSpec, label = "onSurface") { schemeFor(it).onSurface }
-    val surfaceVariant by transition.animateColor(themeColorSpec, label = "surfaceVariant") { schemeFor(it).surfaceVariant }
-    val onSurfaceVariant by transition.animateColor(themeColorSpec, label = "onSurfaceVariant") { schemeFor(it).onSurfaceVariant }
-    val surfaceContainerLowest by transition.animateColor(themeColorSpec, label = "surfaceContainerLowest") { schemeFor(it).surfaceContainerLowest }
-    val surfaceContainerLow by transition.animateColor(themeColorSpec, label = "surfaceContainerLow") { schemeFor(it).surfaceContainerLow }
-    val surfaceContainer by transition.animateColor(themeColorSpec, label = "surfaceContainer") { schemeFor(it).surfaceContainer }
-    val surfaceContainerHigh by transition.animateColor(themeColorSpec, label = "surfaceContainerHigh") { schemeFor(it).surfaceContainerHigh }
-    val surfaceContainerHighest by transition.animateColor(themeColorSpec, label = "surfaceContainerHighest") { schemeFor(it).surfaceContainerHighest }
-    val outline by transition.animateColor(themeColorSpec, label = "outline") { schemeFor(it).outline }
-    val outlineVariant by transition.animateColor(themeColorSpec, label = "outlineVariant") { schemeFor(it).outlineVariant }
-    val error by transition.animateColor(themeColorSpec, label = "error") { schemeFor(it).error }
-    val onError by transition.animateColor(themeColorSpec, label = "onError") { schemeFor(it).onError }
+    val primary by transition.animateColor({ themeTween }, label = "primary") { schemeFor(it).primary }
+    val onPrimary by transition.animateColor({ themeTween }, label = "onPrimary") { schemeFor(it).onPrimary }
+    val primaryContainer by transition.animateColor({ themeTween }, label = "primaryContainer") { schemeFor(it).primaryContainer }
+    val onPrimaryContainer by transition.animateColor({ themeTween }, label = "onPrimaryContainer") { schemeFor(it).onPrimaryContainer }
+    val secondary by transition.animateColor({ themeTween }, label = "secondary") { schemeFor(it).secondary }
+    val onSecondary by transition.animateColor({ themeTween }, label = "onSecondary") { schemeFor(it).onSecondary }
+    val secondaryContainer by transition.animateColor({ themeTween }, label = "secondaryContainer") { schemeFor(it).secondaryContainer }
+    val onSecondaryContainer by transition.animateColor({ themeTween }, label = "onSecondaryContainer") { schemeFor(it).onSecondaryContainer }
+    val tertiary by transition.animateColor({ themeTween }, label = "tertiary") { schemeFor(it).tertiary }
+    val background by transition.animateColor({ themeTween }, label = "background") { schemeFor(it).background }
+    val onBackground by transition.animateColor({ themeTween }, label = "onBackground") { schemeFor(it).onBackground }
+    val surface by transition.animateColor({ themeTween }, label = "surface") { schemeFor(it).surface }
+    val onSurface by transition.animateColor({ themeTween }, label = "onSurface") { schemeFor(it).onSurface }
+    val surfaceVariant by transition.animateColor({ themeTween }, label = "surfaceVariant") { schemeFor(it).surfaceVariant }
+    val onSurfaceVariant by transition.animateColor({ themeTween }, label = "onSurfaceVariant") { schemeFor(it).onSurfaceVariant }
+    val surfaceContainerLowest by transition.animateColor({ themeTween }, label = "surfaceContainerLowest") { schemeFor(it).surfaceContainerLowest }
+    val surfaceContainerLow by transition.animateColor({ themeTween }, label = "surfaceContainerLow") { schemeFor(it).surfaceContainerLow }
+    val surfaceContainer by transition.animateColor({ themeTween }, label = "surfaceContainer") { schemeFor(it).surfaceContainer }
+    val surfaceContainerHigh by transition.animateColor({ themeTween }, label = "surfaceContainerHigh") { schemeFor(it).surfaceContainerHigh }
+    val surfaceContainerHighest by transition.animateColor({ themeTween }, label = "surfaceContainerHighest") { schemeFor(it).surfaceContainerHighest }
+    val outline by transition.animateColor({ themeTween }, label = "outline") { schemeFor(it).outline }
+    val outlineVariant by transition.animateColor({ themeTween }, label = "outlineVariant") { schemeFor(it).outlineVariant }
+    val error by transition.animateColor({ themeTween }, label = "error") { schemeFor(it).error }
+    val onError by transition.animateColor({ themeTween }, label = "onError") { schemeFor(it).onError }
 
     val baseScheme = schemeFor(transition.targetState)
     val animatedScheme = remember(
